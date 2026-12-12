@@ -5,10 +5,11 @@
 
 enum ril_response_kind {
     RIL_RESPONSE_VOID,
-    RIL_RESPONSE_CARD_STATUS_V5,
+    RIL_RESPONSE_CARD_STATUS_V6,
     RIL_RESPONSE_INT_BYTE,
     RIL_RESPONSE_IMSI,
     RIL_RESPONSE_IDENTITY,
+    RIL_RESPONSE_DEVICE_IDENTITY,
     RIL_RESPONSE_SMSC_HEX,
     RIL_RESPONSE_SMS_PDU_HEX,
     RIL_RESPONSE_SIGNAL_STRENGTH,
@@ -88,7 +89,7 @@ struct recon_ril_call {
     void *uus_info;
 };
 
-/* Android 4.2 RIL_Data_Call_Response_v6. */
+/* RIL v12 RIL_Data_Call_Response_v11. */
 struct recon_ril_data_call_response {
     int status;
     int suggested_retry_time;
@@ -99,6 +100,8 @@ struct recon_ril_data_call_response {
     char *addresses;
     char *dnses;
     char *gateways;
+    char *pcscf;
+    int mtu;
 };
 
 struct ril_command {
@@ -137,7 +140,7 @@ struct ril_command {
     int cb_operation;
     struct ril_cb_entry cb_entries[32];
     size_t cb_count;
-    uint8_t local_response[32];
+    _Alignas(8) uint8_t local_response[256];
     size_t local_response_length;
     /* Multi-command requests such as requestSetupDataCall use this table.
      * A stage may only wait (send == 0), which models the final asynchronous
@@ -173,10 +176,12 @@ struct ril_command {
 };
 
 void ril_handler_set_last_call_fail(int cause);
+int ril_handler_voice_radio_tech(void);
 
 /* Returns 0 only for request paths whose transmit and framework response
  * formats have both been recovered. Registered-but-incomplete requests return
- * -2 so the caller can reject without touching the modem.
+ * -2 so the caller can reject without touching the modem; invalid arguments
+ * return -3 (RIL_E_INVALID_ARGUMENTS).
  */
 int ril_handler_prepare(int request, const void *data, size_t length,
                         struct ril_command *out);

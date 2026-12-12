@@ -1,15 +1,25 @@
 #include "ril_handlers.h"
+#include "ril_log.h"
 #include "ril_nitz.h"
 #include "ril_pb.h"
+#include "ril_request.h"
 #include "legacy_ril_abi.h"
 #include "sipc4.h"
 
 #include <arpa/inet.h>
+#include <errno.h>
+#include <limits.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <stdio.h>
 #include <stdatomic.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
 
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
@@ -73,6 +83,77 @@ static void format_ipv4(char *destination, size_t capacity,
                         const uint8_t address[4]) {
     (void)snprintf(destination, capacity, "%u.%u.%u.%u",
                    address[0], address[1], address[2], address[3]);
+}
+
+/* Configure or tear down a rmnetN TUN interface when the modem delivers
+ * IPC_GPRS_IP_CONFIGURATION (0d/09) or IPC_GPRS_CALL_STATUS (0d/10).
+ * Host unit tests have no rmnetN devices, so ENODEV/EPERM are silent no-ops. */
+static void rmnet_configure_ipv4(const char *ifname, const uint8_t ip4[4],
+                                 int up) {
+    if (!ifname || !ifname[0]) return;
+    int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (sock < 0) return;
+
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    (void)snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", ifname);
+    if (ioctl(sock, SIOCGIFFLAGS, &ifr) < 0) {
+        int err = errno;
+        if (err != ENODEV && err != EPERM && err != EACCES)
+            RLOGW_("rmnet: SIOCGIFFLAGS %s failed: %s", ifname, strerror(err));
+        close(sock);
+        return;
+    }
+
+    if (up && ip4) {
+        struct sockaddr_in sin;
+        memset(&sin, 0, sizeof(sin));
+        sin.sin_family = AF_INET;
+        memcpy(&sin.sin_addr, ip4, 4);
+        memcpy(&ifr.ifr_addr, &sin, sizeof(sin));
+        if (ioctl(sock, SIOCSIFADDR, &ifr) < 0) {
+            RLOGW_("rmnet: SIOCSIFADDR %s failed: %s", ifname, strerror(errno));
+            close(sock);
+            return;
+        }
+
+        static const uint8_t host_mask[4] = {255, 255, 255, 255};
+        memcpy(&sin.sin_addr, host_mask, 4);
+        memcpy(&ifr.ifr_netmask, &sin, sizeof(sin));
+        if (ioctl(sock, SIOCSIFNETMASK, &ifr) < 0)
+            RLOGW_("rmnet: SIOCSIFNETMASK %s failed: %s", ifname,
+                   strerror(errno));
+
+        memset(&ifr, 0, sizeof(ifr));
+        (void)snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", ifname);
+        if (ioctl(sock, SIOCGIFFLAGS, &ifr) == 0) {
+            ifr.ifr_flags |= (short)(IFF_UP | IFF_RUNNING);
+            if (ioctl(sock, SIOCSIFFLAGS, &ifr) < 0)
+                RLOGW_("rmnet: SIOCSIFFLAGS UP %s failed: %s", ifname,
+                       strerror(errno));
+            else
+                RLOGI_("rmnet: %s configured %u.%u.%u.%u/32 UP", ifname,
+                       ip4[0], ip4[1], ip4[2], ip4[3]);
+        }
+    } else {
+        struct sockaddr_in sin;
+        memset(&sin, 0, sizeof(sin));
+        sin.sin_family = AF_INET;
+        memcpy(&ifr.ifr_addr, &sin, sizeof(sin));
+        (void)ioctl(sock, SIOCSIFADDR, &ifr);
+
+        memset(&ifr, 0, sizeof(ifr));
+        (void)snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", ifname);
+        if (ioctl(sock, SIOCGIFFLAGS, &ifr) == 0 && (ifr.ifr_flags & IFF_UP)) {
+            ifr.ifr_flags &= (short)~IFF_UP;
+            if (ioctl(sock, SIOCSIFFLAGS, &ifr) < 0)
+                RLOGW_("rmnet: SIOCSIFFLAGS DOWN %s failed: %s", ifname,
+                       strerror(errno));
+            else
+                RLOGI_("rmnet: %s brought DOWN", ifname);
+        }
+    }
+    close(sock);
 }
 
 static int pdp_fail_cause_ipc_to_ril(uint8_t cause) {
@@ -169,15 +250,19 @@ void ril_handler_observe_ipc(const struct sipc4_packet *packet) {
         if (cid < 1 || cid > 3) return;
         const uint8_t *p = packet->payload;
         uint8_t flags = p[1];
+        char ifname[16] = {0};
+        uint8_t ip4[4] = {0};
         pthread_mutex_lock(&g_data_lock);
         data_initialize_locked();
         struct data_channel_cache *channel = &g_data_channels[cid - 1];
+        (void)snprintf(ifname, sizeof(ifname), "%s", channel->ifname);
         channel->addresses[0] = channel->dnses[0] = channel->gateways[0] = '\0';
         int have_v4 = (flags & 0x01u) != 0 && packet->payload_size >= 15;
         int have_v6 = (flags & 0x40u) != 0 && packet->payload_size >= 91;
         if (have_v4) {
             char address[32], dns1[32], dns2[32], gateway[32];
             uint8_t gateway_bytes[4];
+            memcpy(ip4, p + 3, sizeof(ip4));
             memcpy(gateway_bytes, p + 3, sizeof(gateway_bytes));
             gateway_bytes[3] = 1;
             format_ipv4(address, sizeof(address), p + 3);
@@ -214,15 +299,23 @@ void ril_handler_observe_ipc(const struct sipc4_packet *packet) {
                            "%s%s", used ? " " : "", address);
         }
         pthread_mutex_unlock(&g_data_lock);
+        if (have_v4)
+            rmnet_configure_ipv4(ifname, ip4, 1);
     } else if (packet->index == 16 && packet->payload_size >= 3) {
         /* RxGPRS_ResCallStatus: payload {cid,status,fail-cause}.  Status one
          * is the activation-success branch and is exposed to RIL as active=2. */
         unsigned cid = packet->payload[0];
         if (cid < 1 || cid > 3) return;
+        char ifname[16] = {0};
+        int active = packet->payload[1] == 1 ? 2 : 0;
         pthread_mutex_lock(&g_data_lock);
         data_initialize_locked();
-        g_data_channels[cid - 1].active = packet->payload[1] == 1 ? 2 : 0;
+        g_data_channels[cid - 1].active = active;
+        (void)snprintf(ifname, sizeof(ifname), "%s",
+                       g_data_channels[cid - 1].ifname);
         pthread_mutex_unlock(&g_data_lock);
+        if (!active)
+            rmnet_configure_ipv4(ifname, NULL, 0);
         atomic_store(&g_last_pdp_fail,
                      pdp_fail_cause_ipc_to_ril(packet->payload[2]));
     }
@@ -557,18 +650,24 @@ static int prepare_setup_data_call(const void *data, size_t length,
         !strings[6]) return -1;
     int technology = atoi(strings[0]);
     switch (technology) {
-    case 1: case 3: case 4: case 5: case 11: case 12: case 13: case 17:
+    /* Accept legacy RIL_DATA_TECH_GSM (1) plus RIL v12 radioTechnology + 2
+     * values for all 3GPP technologies (UNKNOWN..LTE_CA). */
+    case 1: case 2: case 3: case 4: case 5: case 11: case 12: case 13:
+    case 16: case 17: case 18: case 19: case 21:
         break;
     default:
-        /* requestSetupDataCall dispatches the remaining recognized radio
-         * technologies to the unreconstructed CDMA path. */
+        /* Reject non-3GPP (CDMA/EVDO) technologies cleanly. */
         return -2;
     }
     const char *apn = strings[2];
     const char *username = strings[3] ? strings[3] : "";
     const char *password = strings[4] ? strings[4] : "";
     int auth_type = atoi(strings[5]);
-    uint8_t pdp_type = pdp_type_ril_to_ipc(strings[6]);
+    /* XMM6260 SIPC4 firmware (e.g. N7000DXLS8) rejects pdp_type=6 (IPV4V6)
+     * with GEN_PHONE_RES 0x0093 (invalid param); fall back IPV4V6 -> IP (2). */
+    const char *effective_type =
+        (strcmp(strings[6], "IPV4V6") == 0) ? "IP" : strings[6];
+    uint8_t pdp_type = pdp_type_ril_to_ipc(effective_type);
     if (!apn || strnlen(apn, 101) > 100 ||
         strnlen(username, 33) > 31 || strnlen(password, 33) > 31 ||
         pdp_type == 0)
@@ -602,7 +701,7 @@ static int prepare_setup_data_call(const void *data, size_t length,
     (void)snprintf(channel->apn, sizeof(channel->apn), "%s", apn);
     (void)snprintf(channel->username, sizeof(channel->username), "%s", username);
     (void)snprintf(channel->password, sizeof(channel->password), "%s", password);
-    (void)snprintf(channel->type, sizeof(channel->type), "%s", strings[6]);
+    (void)snprintf(channel->type, sizeof(channel->type), "%s", effective_type);
     channel->auth_type = auth_type;
     pthread_mutex_unlock(&g_data_lock);
 
@@ -928,6 +1027,8 @@ static int build_data_call_responses(void *output, size_t output_capacity,
                               &responses[i].ifname) < 0)
             return -1;
         if (channel->active == 1 || channel->active == 2) {
+            const char *gateways = channel->gateways[0] ? channel->gateways
+                                                        : channel->addresses;
             if (put_inline_string(output, output_capacity, &used, channel->type,
                                   &responses[i].type) < 0 ||
                 put_inline_string(output, output_capacity, &used,
@@ -936,21 +1037,21 @@ static int build_data_call_responses(void *output, size_t output_capacity,
                 put_inline_string(output, output_capacity, &used,
                                   channel->dnses, &responses[i].dnses) < 0 ||
                 put_inline_string(output, output_capacity, &used,
-                                  channel->gateways,
+                                  gateways,
                                   &responses[i].gateways) < 0)
                 return -1;
         }
+        responses[i].pcscf = NULL;
+        responses[i].mtu = 0;
     }
     *output_length = count * sizeof(*responses);
     return 0;
 }
 
-/* Display-group signal cache: blob context bytes 0x166 (GW signal strength
- * derived from RxDis_ResRssiInformation) and 0x167 (icon bars from
- * RxDis_ResIconInformation).  Both RX paths compose the same 48-byte
- * RIL_SignalStrength_v6 with the other field taken from this cache. */
+/* Display-group signal & registration cache. */
 static pthread_mutex_t g_signal_lock = PTHREAD_MUTEX_INITIALIZER;
 static int8_t g_signal_asu;
+static int g_have_signal_asu;
 static int8_t g_signal_bars;
 /* Context byte 0xe60: SIM card type from the 5/7 notification
  * (RxSEC_ResSimCardType, 0x48458).  RxSEC_ResPinStatus copies it into the
@@ -958,29 +1059,93 @@ static int8_t g_signal_bars;
 static uint8_t g_sim_card_type;
 /* Context byte 0x165: last nonzero/non-0xff registration technology byte. */
 static uint8_t g_reg_voice_tech;
+/* Cached data RAT and cell identity for v12 voice reg, voice tech, and cell info. */
+static int g_data_rat;
+static uint8_t g_hsdpa_status;
+static int g_cell_valid;
+static int g_cell_mcc = INT_MAX;
+static int g_cell_mnc = INT_MAX;
+static int g_cell_lac = INT_MAX;
+static int g_cell_cid = INT_MAX;
+static int g_cell_rat;
 
-static int rssi_ipc_to_ril(int bars) { /* Rssi_Ipc2Ril, 0x523a4 */
-    switch (bars) {
-    case 0: return -1;
-    case 1: return 1;
-    case 2: return 4;
-    case 3: return 8;
-    default: return 16;
+static uint8_t upgrade_umts_rat_locked(uint8_t tech) {
+    if (tech != RECON_RIL_RADIO_TECH_UMTS)
+        return tech;
+    switch (g_hsdpa_status) {
+    case 1: return RECON_RIL_RADIO_TECH_HSDPA;
+    case 2: return RECON_RIL_RADIO_TECH_HSPAP;
+    case 3: return RECON_RIL_RADIO_TECH_HSUPA;
+    case 4: return RECON_RIL_RADIO_TECH_HSPA;
+    default: return RECON_RIL_RADIO_TECH_UMTS;
     }
 }
 
-static void put_signal_strength(uint8_t *out, int32_t gw, int32_t evdo_ecio_dbm,
-                                int32_t cdma_dbm, int32_t snr) {
-    memset(out, 0, 48);
-    put_i32(out, 0, gw);
-    put_i32(out, 4, 99);
-    put_i32(out, 8, cdma_dbm);
-    put_i32(out, 12, 200);
-    put_i32(out, 16, evdo_ecio_dbm);
-    put_i32(out, 20, 200);
-    put_i32(out, 24, snr);
-    for (size_t offset = 28; offset < 48; offset += 4)
-        put_i32(out, offset, -1);
+int ril_handler_voice_radio_tech(void) {
+    pthread_mutex_lock(&g_signal_lock);
+    int rat = g_data_rat;
+    pthread_mutex_unlock(&g_signal_lock);
+    return rat > 0 ? rat : RECON_RIL_RADIO_TECH_UMTS;
+}
+
+static int bars_to_asu(int bars) {
+    switch (bars) {
+    case 0: return 99;
+    case 1: return 1;
+    case 2: return 4;
+    case 3: return 8;
+    default: return bars > 0 ? 16 : 99;
+    }
+}
+
+static int clean_gw_asu_locked(void) {
+    if (g_have_signal_asu && g_signal_asu >= 0 && g_signal_asu <= 31)
+        return (int)g_signal_asu;
+    return bars_to_asu(g_signal_bars);
+}
+
+static void fill_signal_strength_v10(RECON_RIL_SignalStrength_v10 *out, int asu) {
+    memset(out, 0, sizeof(*out));
+    out->GW_SignalStrength.signalStrength = (asu >= 0 && asu <= 31) ? asu : 99;
+    out->GW_SignalStrength.bitErrorRate = 99;
+    out->CDMA_SignalStrength.dbm = INT_MAX;
+    out->CDMA_SignalStrength.ecio = INT_MAX;
+    out->EVDO_SignalStrength.dbm = INT_MAX;
+    out->EVDO_SignalStrength.ecio = INT_MAX;
+    out->EVDO_SignalStrength.signalNoiseRatio = INT_MAX;
+    out->LTE_SignalStrength.signalStrength = 99;
+    out->LTE_SignalStrength.rsrp = INT_MAX;
+    out->LTE_SignalStrength.rsrq = INT_MAX;
+    out->LTE_SignalStrength.rssnr = INT_MAX;
+    out->LTE_SignalStrength.cqi = INT_MAX;
+    out->LTE_SignalStrength.timingAdvance = INT_MAX;
+    out->TD_SCDMA_SignalStrength.rscp = INT_MAX;
+}
+
+static uint64_t ril_boot_time_ns(void) {
+    struct timespec ts;
+#ifdef CLOCK_BOOTTIME
+    if (clock_gettime(CLOCK_BOOTTIME, &ts) == 0)
+        return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+#endif
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0)
+        return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+    return 0;
+}
+
+static void cache_operator_plmn(const char *numeric) {
+    if (!numeric) return;
+    size_t len = strlen(numeric);
+    if (len != 5 && len != 6) return;
+    for (size_t i = 0; i < len; ++i)
+        if (numeric[i] < '0' || numeric[i] > '9') return;
+    int mcc = (numeric[0] - '0') * 100 + (numeric[1] - '0') * 10 + (numeric[2] - '0');
+    int mnc = (numeric[3] - '0') * 10 + (numeric[4] - '0');
+    if (len == 6) mnc = mnc * 10 + (numeric[5] - '0');
+    pthread_mutex_lock(&g_signal_lock);
+    g_cell_mcc = mcc;
+    g_cell_mnc = mnc;
+    pthread_mutex_unlock(&g_signal_lock);
 }
 
 /* ConvertToRilSuppSrcCode (0x48874): byte table indexed by code-1
@@ -1108,37 +1273,60 @@ int ril_handler_decode_unsolicited(const struct sipc4_packet *packet,
         return 0; /* cache only; no RIL notification */
     }
     /* ipc_recv_display, 0x3c6c4: 7/1 RxDis_ResIconInformation (0x523c4),
-     * 7/6 RxDis_ResRssiInformation (0x5257c), both -> UNSOL_SIGNAL_STRENGTH. */
+     * 7/6 RxDis_ResRssiInformation (0x5257c), both -> UNSOL_SIGNAL_STRENGTH
+     * formatted as RIL_SignalStrength_v10 (56 bytes). */
     if (packet->group == 7 && packet->index == 1) {
         if (!packet->payload || packet->payload_size != 4 || !output ||
-            output_capacity < 48)
+            output_capacity < sizeof(RECON_RIL_SignalStrength_v10))
             return 0;
         if (packet->payload[0] == 0) return 0;
         int8_t bars = (int8_t)packet->payload[1];
         pthread_mutex_lock(&g_signal_lock);
         g_signal_bars = bars;
-        int32_t gw = (int32_t)g_signal_asu | ((int32_t)bars << 8);
+        int asu = clean_gw_asu_locked();
         pthread_mutex_unlock(&g_signal_lock);
-        int32_t level = rssi_ipc_to_ril(bars);
-        put_signal_strength((uint8_t *)output, gw, level, level, 0);
+        RECON_RIL_SignalStrength_v10 sig;
+        fill_signal_strength_v10(&sig, asu);
+        memcpy(output, &sig, sizeof(sig));
         *response = RECON_RIL_UNSOL_SIGNAL_STRENGTH;
-        *output_length = 48;
+        *output_length = sizeof(sig);
         return 1;
     }
     if (packet->group == 7 && packet->index == 6) {
         if (!packet->payload || packet->payload_size != 1 || !output ||
-            output_capacity < 48)
+            output_capacity < sizeof(RECON_RIL_SignalStrength_v10))
             return 0;
         unsigned dbm = packet->payload[0];
         int8_t asu = dbm >= 0x71 ? 0 : dbm < 0x34 ? 0x1f
                                      : (int8_t)((0x71 - dbm) >> 1);
         pthread_mutex_lock(&g_signal_lock);
         g_signal_asu = asu;
-        int32_t gw = (int32_t)asu | ((int32_t)g_signal_bars << 8);
+        g_have_signal_asu = 1;
         pthread_mutex_unlock(&g_signal_lock);
-        put_signal_strength((uint8_t *)output, gw, gw, gw, 0);
+        RECON_RIL_SignalStrength_v10 sig;
+        fill_signal_strength_v10(&sig, asu);
+        memcpy(output, &sig, sizeof(sig));
         *response = RECON_RIL_UNSOL_SIGNAL_STRENGTH;
-        *output_length = 48;
+        *output_length = sizeof(sig);
+        return 1;
+    }
+    if (packet->group == 13 && packet->index == 15) {
+        /* IPC_GPRS_HSDPA_STATUS: 0=UMTS, 1=HSDPA, 2=HSPA+, 3=HSUPA, 4=HSPA */
+        if (packet->payload && packet->payload_size >= 1) {
+            pthread_mutex_lock(&g_signal_lock);
+            g_hsdpa_status = packet->payload[0];
+            if (g_data_rat == RECON_RIL_RADIO_TECH_UMTS ||
+                g_data_rat == RECON_RIL_RADIO_TECH_HSDPA ||
+                g_data_rat == RECON_RIL_RADIO_TECH_HSUPA ||
+                g_data_rat == RECON_RIL_RADIO_TECH_HSPA ||
+                g_data_rat == RECON_RIL_RADIO_TECH_HSPAP) {
+                g_data_rat = upgrade_umts_rat_locked(RECON_RIL_RADIO_TECH_UMTS);
+                g_cell_rat = g_data_rat;
+            }
+            pthread_mutex_unlock(&g_signal_lock);
+        }
+        *response = RECON_RIL_UNSOL_RESPONSE_VOICE_NETWORK_STATE_CHANGED;
+        *output_length = 0;
         return 1;
     }
     if (packet->group == 13 && packet->index == 16) {
@@ -1308,14 +1496,13 @@ int ril_handler_prepare(int request, const void *data, size_t length,
         out->payload[1] = (uint8_t)modem_id;
         return 0;
     }
-    case 18: { /* requestLastCallFailCause, 0x26030: cached, no IPC */
+    case 18: { /* requestLastCallFailCause: RIL v12 expects a single int cause
+                * (4 bytes); returning 8 bytes matches sizeof(RIL_LastCallFailCauseInfo)
+                * on ARM32 and causes libril to dereference the 2nd int as char*. */
         if (!no_data(length)) return -1;
-        int causes[2] = {
-            atomic_load(&g_last_call_fail),
-            atomic_load(&g_last_call_extended)
-        };
-        memcpy(out->local_response, causes, sizeof(causes));
-        out->local_response_length = sizeof(causes);
+        int cause = atomic_load(&g_last_call_fail);
+        memcpy(out->local_response, &cause, sizeof(cause));
+        out->local_response_length = sizeof(cause);
         out->response_kind = RIL_RESPONSE_VOID;
         out->local_complete = 1;
         return 0;
@@ -1337,11 +1524,8 @@ int ril_handler_prepare(int request, const void *data, size_t length,
         out->timeout_ms = 35000; out->response_kind = RIL_RESPONSE_OPERATOR;
         expect_sent_command(out);
         return 0;
-    case 26: /* requestSendSmsExpectMore 0x2ac60: logs "Not Use" and returns
-              * without completing.  libsecril-shim rewrites 26 into 25. */
-        out->local_complete = 1;
-        out->no_completion = 1;
-        return 0;
+    case 26: /* requestSendSmsExpectMore: send via standard SMS submit path */
+        return prepare_send_sms(data, length, out);
     case 37: { /* requestSMSAcknowledge 0x2b308, TxSMS_ExecDeliverReport 0x4a9f4 */
         if (!data || length < 2 * sizeof(int)) return -1;
         const int *values = (const int *)data;
@@ -1584,13 +1768,14 @@ int ril_handler_prepare(int request, const void *data, size_t length,
     case 1: /* requestGetSIMStatus -> TxSEC_GetPinStatus, 0x45850 */
         if (!no_data(length)) return -1;
         out->group = 5; out->index = 1; out->type = IPC_GET;
-        out->response_kind = RIL_RESPONSE_CARD_STATUS_V5;
+        out->response_kind = RIL_RESPONSE_CARD_STATUS_V6;
         expect_sent_command(out);
         return 0;
     case 2: /* requestEnterSimPin, 0x27a7c */
     case 4: { /* requestEnterSimPin2, 0x27df4 */
-        if (!data || length < sizeof(char *)) return -1;
+        if (!data || length < sizeof(char *)) return -3;
         const char *const *strings = (const char *const *)data;
+        if (!strings[0]) return -3;
         return prepare_pin_status(out, request == 2 ? 3 : 9,
                                   strings[0], NULL, 0);
     }
@@ -1689,7 +1874,7 @@ int ril_handler_prepare(int request, const void *data, size_t length,
         out->response_kind = RIL_RESPONSE_IDENTITY;
         expect_sent_command(out);
         return 0;
-    case 39: { /* requestGetIMEISV, 0x2e770: return the Rx-cached SVN */
+    case 39: { /* requestGetIMEISV, 0x2e770: return the Rx-cached SVN (NUL-terminated) */
         if (!no_data(length)) return -1;
         unsigned svn = atomic_load(&g_imeisv);
         out->local_complete = 1;
@@ -1698,7 +1883,8 @@ int ril_handler_prepare(int request, const void *data, size_t length,
         } else {
             out->local_response[0] = (uint8_t)svn;
             out->local_response[1] = (uint8_t)(svn >> 8);
-            out->local_response_length = 2;
+            out->local_response[2] = '\0';
+            out->local_response_length = 3;
         }
         out->response_kind = RIL_RESPONSE_VOID;
         return 0;
@@ -2563,12 +2749,125 @@ int ril_handler_prepare(int request, const void *data, size_t length,
         out->expected_type = IPC_GET;
         out->response_kind = RIL_RESPONSE_VOID;
         return 0;
-    /* These 13 registry entries all point at the blob's common handler
-     * 0x234cc, which completes immediately with RIL_E_REQUEST_NOT_SUPPORTED.
-     * Keep them explicit so a stock-defined rejection is distinguishable
-     * from an entry whose real handler has not yet been reconstructed. */
+    case 98: /* RIL_REQUEST_DEVICE_IDENTITY -> TxMISC_GetMobileEquipSerialNumber(1) */
+        if (!no_data(length)) return -1;
+        out->group = 10; out->index = 3; out->type = IPC_GET;
+        out->payload[0] = 1; out->payload_length = 1;
+        out->timeout_ms = 35000;
+        out->response_kind = RIL_RESPONSE_DEVICE_IDENTITY;
+        expect_sent_command(out);
+        return 0;
+    case 103: /* RIL_REQUEST_REPORT_STK_SERVICE_IS_RUNNING */
+    case 110: /* RIL_REQUEST_SET_UNSOL_CELL_INFO_LIST_RATE */
+    case 138: /* RIL_REQUEST_SEND_DEVICE_STATE */
+    case 141: /* RIL_REQUEST_SET_UNSOLICITED_RESPONSE_FILTER */
+        out->local_complete = 1;
+        out->response_kind = RIL_RESPONSE_VOID;
+        return 0;
+    case 104: { /* RIL_REQUEST_CDMA_GET_SUBSCRIPTION_SOURCE */
+        int source = 0; /* CDMA_SUBSCRIPTION_SOURCE_RUIM_SIM */
+        memcpy(out->local_response, &source, sizeof(source));
+        out->local_response_length = sizeof(source);
+        out->local_complete = 1;
+        out->response_kind = RIL_RESPONSE_VOID;
+        return 0;
+    }
+    case 108: { /* RIL_REQUEST_VOICE_RADIO_TECH */
+        int tech = ril_handler_voice_radio_tech();
+        memcpy(out->local_response, &tech, sizeof(tech));
+        out->local_response_length = sizeof(tech);
+        out->local_complete = 1;
+        out->response_kind = RIL_RESPONSE_VOID;
+        return 0;
+    }
+    case 109: { /* RIL_REQUEST_GET_CELL_INFO_LIST */
+        pthread_mutex_lock(&g_signal_lock);
+        int valid = g_cell_valid;
+        int mcc = g_cell_mcc;
+        int mnc = g_cell_mnc;
+        int lac = g_cell_lac;
+        int cid = g_cell_cid;
+        int rat = g_cell_rat;
+        int asu = clean_gw_asu_locked();
+        pthread_mutex_unlock(&g_signal_lock);
+        out->local_complete = 1;
+        out->response_kind = RIL_RESPONSE_VOID;
+        if (!valid) {
+            out->local_response_length = 0;
+            return 0;
+        }
+        RECON_RIL_CellInfo_v12 cell;
+        memset(&cell, 0, sizeof(cell));
+        cell.registered = 1;
+        cell.timeStampType = RECON_RIL_TIMESTAMP_TYPE_OEM_RIL;
+        cell.timeStamp = ril_boot_time_ns();
+        if (rat == RECON_RIL_RADIO_TECH_GPRS ||
+            rat == RECON_RIL_RADIO_TECH_EDGE ||
+            rat == RECON_RIL_RADIO_TECH_GSM) {
+            cell.cellInfoType = RECON_RIL_CELL_INFO_TYPE_GSM;
+            cell.CellInfo.gsm.cellIdentityGsm.mcc = mcc;
+            cell.CellInfo.gsm.cellIdentityGsm.mnc = mnc;
+            cell.CellInfo.gsm.cellIdentityGsm.lac = lac;
+            cell.CellInfo.gsm.cellIdentityGsm.cid = cid;
+            cell.CellInfo.gsm.cellIdentityGsm.arfcn = INT_MAX;
+            cell.CellInfo.gsm.cellIdentityGsm.bsic = 0xff;
+            cell.CellInfo.gsm.signalStrengthGsm.signalStrength = asu;
+            cell.CellInfo.gsm.signalStrengthGsm.bitErrorRate = 99;
+            cell.CellInfo.gsm.signalStrengthGsm.timingAdvance = INT_MAX;
+        } else {
+            cell.cellInfoType = RECON_RIL_CELL_INFO_TYPE_WCDMA;
+            cell.CellInfo.wcdma.cellIdentityWcdma.mcc = mcc;
+            cell.CellInfo.wcdma.cellIdentityWcdma.mnc = mnc;
+            cell.CellInfo.wcdma.cellIdentityWcdma.lac = lac;
+            cell.CellInfo.wcdma.cellIdentityWcdma.cid = cid;
+            cell.CellInfo.wcdma.cellIdentityWcdma.psc = INT_MAX;
+            cell.CellInfo.wcdma.cellIdentityWcdma.uarfcn = INT_MAX;
+            cell.CellInfo.wcdma.signalStrengthWcdma.signalStrength = asu;
+            cell.CellInfo.wcdma.signalStrengthWcdma.bitErrorRate = 99;
+        }
+        memcpy(out->local_response, &cell, sizeof(cell));
+        out->local_response_length = sizeof(cell);
+        return 0;
+    }
+    case 129: /* RIL_REQUEST_SHUTDOWN */
+        if (ril_request_radio_state() <= RECON_RIL_RADIO_UNAVAILABLE) {
+            out->local_complete = 1;
+            out->response_kind = RIL_RESPONSE_VOID;
+            return 0;
+        }
+        out->group = 1; out->index = 7; out->type = IPC_EXEC;
+        out->payload[0] = 1; out->payload[1] = 1;
+        out->payload_length = 2; out->timeout_ms = 50000;
+        out->response_kind = RIL_RESPONSE_VOID;
+        out->expected_group = 1; out->expected_index = 7;
+        out->expected_type = IPC_GET;
+        out->state_after_success = RECON_RIL_RADIO_OFF;
+        return 0;
+    case 130: { /* RIL_REQUEST_GET_RADIO_CAPABILITY */
+        RECON_RIL_RadioCapability rc;
+        memset(&rc, 0, sizeof(rc));
+        rc.version = RECON_RIL_RADIO_CAPABILITY_VERSION;
+        rc.session = 0;
+        rc.phase = RECON_RIL_RC_PHASE_CONFIGURED;
+        rc.rat = (1 << RECON_RIL_RADIO_TECH_GSM) |
+                 (1 << RECON_RIL_RADIO_TECH_GPRS) |
+                 (1 << RECON_RIL_RADIO_TECH_EDGE) |
+                 (1 << RECON_RIL_RADIO_TECH_UMTS) |
+                 (1 << RECON_RIL_RADIO_TECH_HSDPA) |
+                 (1 << RECON_RIL_RADIO_TECH_HSUPA) |
+                 (1 << RECON_RIL_RADIO_TECH_HSPA) |
+                 (1 << RECON_RIL_RADIO_TECH_HSPAP);
+        memcpy(rc.logicalModemUuid, "com.samsung.lm0", sizeof("com.samsung.lm0"));
+        rc.status = RECON_RIL_RC_STATUS_SUCCESS;
+        memcpy(out->local_response, &rc, sizeof(rc));
+        out->local_response_length = sizeof(rc);
+        out->local_complete = 1;
+        out->response_kind = RIL_RESPONSE_VOID;
+        return 0;
+    }
+    /* Stock-defined unsupported requests (blob common handler 0x234cc). */
     case 58: case 60: case 62: case 75: case 76: case 77: case 95:
-    case 103: case 104: case 108: case 10031: case 10032: case 10033:
+    case 10031: case 10032: case 10033:
         return -2;
     default:
         return -2;
@@ -2584,22 +2883,27 @@ int ril_handler_decode_response(enum ril_response_kind kind,
     switch (kind) {
     case RIL_RESPONSE_VOID:
         return 0;
-    case RIL_RESPONSE_CARD_STATUS_V5: {
-        /* The blob returns the pre-IMS RIL_CardStatus: a 20-byte header and
-         * thirteen 32-byte RIL_AppStatus slots (436 bytes total). Its writes
-         * are visible in RxSEC_ResPinStatus 0x46c60..0x46e92.
-         */
-        if (payload_length < 2 || !output || output_capacity < 436) return -1;
-        uint8_t *status = (uint8_t *)output;
-        memset(status, 0, 436);
-        put_i32(status, 0, 1);   /* PRESENT */
-        put_i32(status, 4, 3);   /* universal PIN unknown */
-        put_i32(status, 16, 1);  /* one application */
+    case RIL_RESPONSE_CARD_STATUS_V6: {
+        /* RIL v12 RIL_CardStatus_v6 (RIL_CARD_MAX_APPS = 8). */
+        if (payload_length < 2 || !output ||
+            output_capacity < sizeof(RECON_RIL_CardStatus_v6) ||
+            (uintptr_t)output % _Alignof(RECON_RIL_CardStatus_v6) != 0)
+            return -1;
+        RECON_RIL_CardStatus_v6 *status = (RECON_RIL_CardStatus_v6 *)output;
+        memset(status, 0, sizeof(*status));
+        status->card_state = 1; /* RIL_CARDSTATE_PRESENT */
+        status->universal_pin_state = 3; /* RIL_PINSTATE_DISABLED/UNKNOWN */
+        status->gsm_umts_subscription_app_index = 0;
+        status->cdma_subscription_app_index = -1;
+        status->ims_subscription_app_index = -1;
+        status->num_applications = 1;
         pthread_mutex_lock(&g_signal_lock);
         uint8_t sim_type = g_sim_card_type;
         pthread_mutex_unlock(&g_signal_lock);
         if (sim_type >= 1 && sim_type <= 3)
-            put_i32(status, 20, sim_type); /* RIL_AppType SIM/USIM/RUIM */
+            status->applications[0].app_type = sim_type; /* SIM/USIM/RUIM */
+        else
+            status->applications[0].app_type = 1; /* default SIM when 5/7 not seen yet */
         int app_state = 0;
         int perso_state = 0;
         int pin1 = 0;
@@ -2607,7 +2911,7 @@ int ril_handler_decode_response(enum ril_response_kind kind,
         uint8_t qualifier = payload[1];
         switch (code) {
         case 0:
-            app_state = 5; pin1 = 2;
+            app_state = 5; pin1 = 2; /* READY, ENABLED_VERIFIED */
             break;
         case 3:
             if (qualifier == 1) { app_state = 2; pin1 = 1; }
@@ -2628,17 +2932,20 @@ int ril_handler_decode_response(enum ril_response_kind kind,
             break;
         case 0x80:
         case 0x84:
-            put_i32(status, 0, 0); /* ABSENT */
-            break;
+            status->card_state = 0; /* RIL_CARDSTATE_ABSENT */
+            status->gsm_umts_subscription_app_index = -1;
+            status->num_applications = 0;
+            *output_length = sizeof(*status);
+            return 0;
         case 0x81:
             break;
         default:
             return -1;
         }
-        put_i32(status, 24, app_state);
-        put_i32(status, 28, perso_state);
-        put_i32(status, 44, pin1);
-        *output_length = 436;
+        status->applications[0].app_state = app_state;
+        status->applications[0].perso_substate = perso_state;
+        status->applications[0].pin1 = pin1;
+        *output_length = sizeof(*status);
         return 0;
     }
     case RIL_RESPONSE_INT_BYTE:
@@ -2659,20 +2966,50 @@ int ril_handler_decode_response(enum ril_response_kind kind,
     case RIL_RESPONSE_IDENTITY: {
         if (payload_length < 2 || !output) return -1;
         size_t count = payload[1];
-        if (payload_length < count + 2 || output_capacity < count) return -1;
+        if (payload_length < count + 2) return -1;
         /* RxMISC_ResMobileEquipSerialNumber, 0x56466..0x56486: the 17-byte
-         * form is a 15-byte IMEI followed by two SVN digits.  The blob caches
-         * those digits, shortens the callback by two bytes, and request 39
-         * later serves the cache locally. */
+         * form is a 15-byte IMEI followed by two SVN digits.  Cache those
+         * digits and return NUL-terminated IMEI. */
         if (count == 17) {
             unsigned svn = (unsigned)payload[17] |
                            ((unsigned)payload[18] << 8);
             atomic_store(&g_imeisv, svn);
             count = 15;
         }
+        if (output_capacity < count + 1u) return -1;
         memcpy(output, payload + 2, count);
-        *output_length = count;
+        ((char *)output)[count] = '\0';
+        *output_length = count + 1u;
         return 0;
+    }
+    case RIL_RESPONSE_DEVICE_IDENTITY: {
+        if (payload_length < 2 || !output) return -1;
+        size_t count = payload[1];
+        if (payload_length < count + 2 || count > 32) return -1;
+        char imei[33] = {0};
+        char imeisv[3] = {0};
+        if (count == 17) {
+            unsigned svn = (unsigned)payload[17] |
+                           ((unsigned)payload[18] << 8);
+            atomic_store(&g_imeisv, svn);
+            memcpy(imei, payload + 2, 15);
+            imei[15] = '\0';
+            imeisv[0] = (char)payload[17];
+            imeisv[1] = (char)payload[18];
+            imeisv[2] = '\0';
+        } else {
+            memcpy(imei, payload + 2, count);
+            imei[count] = '\0';
+            unsigned svn = atomic_load(&g_imeisv);
+            if (svn != 0) {
+                imeisv[0] = (char)(svn & 0xffu);
+                imeisv[1] = (char)((svn >> 8) & 0xffu);
+                imeisv[2] = '\0';
+            }
+        }
+        const char *values[4] = {imei, imeisv, "", ""};
+        return put_string_array(output, output_capacity, values, 4,
+                                output_length);
     }
     case RIL_RESPONSE_SMSC_HEX: {
         if (payload_length < 1 || !output) return -1;
@@ -2705,30 +3042,18 @@ int ril_handler_decode_response(enum ril_response_kind kind,
         return 0;
     }
     case RIL_RESPONSE_SIGNAL_STRENGTH: {
-        if (payload_length < 2 || !output || output_capacity < 48) return -1;
-        memset(output, 0, 48);
-        int8_t rssi = (int8_t)payload[1];
-        int converted;
-        switch ((uint8_t)rssi) {
-        case 0: converted = -1; break;
-        case 1: converted = 1; break;
-        case 2: converted = 4; break;
-        case 3: converted = 8; break;
-        default: converted = 16; break;
-        }
+        if (payload_length < 2 || !output ||
+            output_capacity < sizeof(RECON_RIL_SignalStrength_v10))
+            return -1;
+        int8_t bars = (int8_t)payload[1];
         pthread_mutex_lock(&g_signal_lock);
-        g_signal_bars = rssi;
-        int32_t cached_asu = g_signal_asu;
+        g_signal_bars = bars;
+        int asu = clean_gw_asu_locked();
         pthread_mutex_unlock(&g_signal_lock);
-        put_i32((uint8_t *)output, 0, cached_asu | ((int32_t)rssi << 8));
-        put_i32((uint8_t *)output, 4, 99);
-        put_i32((uint8_t *)output, 8, converted);
-        put_i32((uint8_t *)output, 12, 200);
-        put_i32((uint8_t *)output, 16, converted);
-        put_i32((uint8_t *)output, 20, 200);
-        for (size_t offset = 28; offset < 48; offset += 4)
-            put_i32((uint8_t *)output, offset, -1);
-        *output_length = 48;
+        RECON_RIL_SignalStrength_v10 sig;
+        fill_signal_strength_v10(&sig, asu);
+        memcpy(output, &sig, sizeof(sig));
+        *output_length = sizeof(sig);
         return 0;
     }
     case RIL_RESPONSE_BAND_MODE: {
@@ -2889,10 +3214,6 @@ int ril_handler_decode_response(enum ril_response_kind kind,
         return 0;
     }
     case RIL_RESPONSE_BASEBAND_VERSION: {
-        /* RxMISC_ResMobileEquipVersion passes frame+8, i.e. payload+1, to
-         * RIL_onRequestComplete and uses the literal response length 4.  The
-         * first payload byte is a field-presence bitmap; the following fixed
-         * 32-byte field is the NUL-terminated software/baseband version. */
         if (payload_length < 2 || !output || output_capacity < 33) return -1;
         size_t available = payload_length - 1;
         if (available > 32) available = 32;
@@ -2901,7 +3222,7 @@ int ril_handler_decode_response(enum ril_response_kind kind,
         size_t characters = (size_t)(terminator - (payload + 1));
         memset(output, 0, 33);
         memcpy(output, payload + 1, characters);
-        *output_length = 4; /* exact ARM32 stock callback ABI */
+        *output_length = characters + 1u;
         return 0;
     }
     case RIL_RESPONSE_SMS_SEND: {
@@ -2988,20 +3309,14 @@ int ril_handler_decode_response(enum ril_response_kind kind,
     }
     case RIL_RESPONSE_VOICE_REGISTRATION:
     case RIL_RESPONSE_DATA_REGISTRATION: {
-        /* RxNET_ResNetworkRegistration, 0x4e350. */
-        /* No length check in the blob; it reads payload bytes 0..10. */
+        /* RxNET_ResNetworkRegistration, 0x4e350.
+         * RIL v12 requires 15 strings for voice and 6/11/13 strings for data. */
         if (payload_length < 11 || !output) return -1;
         int expected_domain = kind == RIL_RESPONSE_VOICE_REGISTRATION ? 2 : 3;
         if (payload[1] != expected_domain &&
             !(kind == RIL_RESPONSE_VOICE_REGISTRATION && payload[1] == 1))
             return -1;
         uint8_t status = registration_status_ipc_to_ril(payload[2]);
-        pthread_mutex_lock(&g_signal_lock);
-        if (kind == RIL_RESPONSE_VOICE_REGISTRATION &&
-            (uint8_t)(payload[10] - 1u) < 0xfeu)
-            g_reg_voice_tech = payload[10];
-        uint8_t voice_tech = g_reg_voice_tech;
-        pthread_mutex_unlock(&g_signal_lock);
         uint16_t lac = (uint16_t)payload[4] | ((uint16_t)payload[5] << 8);
         uint32_t cid = (uint32_t)payload[6] |
                        ((uint32_t)payload[7] << 8) |
@@ -3010,27 +3325,62 @@ int ril_handler_decode_response(enum ril_response_kind kind,
         uint8_t technology = access_technology_ipc_to_ril(payload[0]);
         if (kind == RIL_RESPONSE_VOICE_REGISTRATION && technology == 12)
             technology = 1;
-        char status_text[12], lac_text[12], cid_text[12], tech_text[28];
+        int registered = (status == 1 || status == 5);
+        int cached_data_rat = 0;
+        uint8_t voice_denial = 0;
+        pthread_mutex_lock(&g_signal_lock);
+        if (technology != RECON_RIL_RADIO_TECH_UMTS || !registered) {
+            if (kind == RIL_RESPONSE_DATA_REGISTRATION)
+                g_hsdpa_status = 0;
+        } else {
+            technology = upgrade_umts_rat_locked(technology);
+        }
+        if (kind == RIL_RESPONSE_VOICE_REGISTRATION) {
+            if ((uint8_t)(payload[10] - 1u) < 0xfeu)
+                g_reg_voice_tech = payload[10];
+            voice_denial = g_reg_voice_tech;
+            cached_data_rat = g_data_rat;
+        } else {
+            g_data_rat = registered ? (int)technology : 0;
+            cached_data_rat = g_data_rat;
+        }
+        int effective_rat = technology;
+        if (kind == RIL_RESPONSE_VOICE_REGISTRATION && registered) {
+            if (cached_data_rat > 0) effective_rat = cached_data_rat;
+            else if (effective_rat == 0) effective_rat = RECON_RIL_RADIO_TECH_UMTS;
+        }
+        if (registered) {
+            g_cell_valid = 1;
+            g_cell_lac = (int)lac;
+            g_cell_cid = (int)cid;
+            if (effective_rat > 0) g_cell_rat = effective_rat;
+        } else if (kind == RIL_RESPONSE_VOICE_REGISTRATION) {
+            g_cell_valid = 0;
+        }
+        pthread_mutex_unlock(&g_signal_lock);
+
+        char status_text[12], lac_text[12], cid_text[12];
+        char rat_text[12], denial_text[12];
         (void)snprintf(status_text, sizeof(status_text), "%u", status);
         (void)snprintf(lac_text, sizeof(lac_text), "%04x", lac);
         (void)snprintf(cid_text, sizeof(cid_text), "%08x", cid);
-        (void)snprintf(tech_text, sizeof(tech_text), "%u",
-                       kind == RIL_RESPONSE_VOICE_REGISTRATION
-                           ? (unsigned)voice_tech : (unsigned)technology);
+        (void)snprintf(rat_text, sizeof(rat_text), "%d", effective_rat);
+        (void)snprintf(denial_text, sizeof(denial_text), "%u",
+                       (unsigned)voice_denial);
         if (kind == RIL_RESPONSE_DATA_REGISTRATION) {
-            const char *values[4] = {
-                status_text, lac_text, cid_text, tech_text
+            const char *values[6] = {
+                status_text, lac_text, cid_text, rat_text, NULL, "3"
             };
-            return put_string_array(output, output_capacity, values, 4,
+            return put_string_array(output, output_capacity, values, 6,
                                     output_length);
         }
-        const char *values[14] = {status_text, lac_text, cid_text};
-        size_t count = 3;
-        if (status == 2 || status == 3 || status == 12 || status == 13) {
-            values[13] = tech_text;
-            count = 14;
-        }
-        return put_string_array(output, output_capacity, values, count,
+        const char *values[15] = {
+            status_text, lac_text, cid_text, rat_text,
+            NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+        };
+        if (status == 2 || status == 3 || status == 12 || status == 13)
+            values[13] = denial_text;
+        return put_string_array(output, output_capacity, values, 15,
                                 output_length);
     }
     case RIL_RESPONSE_OPERATOR: {
@@ -3041,6 +3391,7 @@ int ril_handler_decode_response(enum ril_response_kind kind,
         memcpy(numeric, payload + 3, 6);
         numeric[6] = '\0';
         if (numeric[5] == '#') numeric[5] = '\0';
+        cache_operator_plmn(numeric);
         if (payload[1] == 2 || payload[1] == 6) {
             const char *values[3] = {numeric, numeric, numeric};
             return put_string_array(output, output_capacity, values, 3,
@@ -3051,22 +3402,14 @@ int ril_handler_decode_response(enum ril_response_kind kind,
                                 output_length);
     }
     case RIL_RESPONSE_AVAILABLE_NETWORKS: {
-        /* RxNET_ResPLMNList, 0x4e894.  Payload: count, then 10-byte entries
-         * {status, plmn[6] ('#'-padded), rat, u16le}.  With no matching
-         * ro.csc.sales_code (H3G/3IE/HUI/DRE/...) and the CscFeature RAT
-         * flags off, repeated PLMNs collapse into the first entry (its rat
-         * byte cleared).  Each result is five strings: name, name, numeric,
-         * status (PlmnStatus_Ipc2Ril 0x50498) and "%d" of the u16; stock
-         * formats the last into one stack buffer, so every entry points at
-         * the final entry's value.  lookupOpnameTable (0x4d924) has no
-         * table on this device, so names fall back to the numeric code
-         * (as RIL_RESPONSE_OPERATOR does).  Stock fills at most 20 entries. */
+        /* RxNET_ResPLMNList, 0x4e894.  RIL v12 expects 4 strings per entry:
+         * {alphaLong, alphaShort, operatorNumeric, status}. */
         if (!payload || payload_length < 1 || !output || !output_length)
             return -1;
         size_t count = payload[0];
         if (payload_length < 1u + count * 10u) return -1;
         struct plmn_entry {
-            uint8_t status; uint8_t raw[6]; char numeric[7]; uint16_t value;
+            uint8_t status; uint8_t raw[6]; char numeric[7];
         };
         struct plmn_entry kept[256];
         size_t kept_count = 0;
@@ -3082,19 +3425,15 @@ int ril_handler_decode_response(enum ril_response_kind kind,
             memcpy(k->numeric, entry + 1, 6);
             k->numeric[6] = '\0';
             if (k->numeric[5] == '#') k->numeric[5] = '\0';
-            k->value = (uint16_t)(entry[8] | (entry[9] << 8));
         }
         if (kept_count > 20) kept_count = 20;
         if (kept_count == 0) { *output_length = 0; return 0; }
-        size_t pointers_size = kept_count * 5u * sizeof(char *);
+        size_t pointers_size = kept_count * 4u * sizeof(char *);
         if ((uintptr_t)output % _Alignof(char *) != 0 ||
-            output_capacity < pointers_size + kept_count * 7u + 12u + 40u)
+            output_capacity < pointers_size + kept_count * 7u)
             return -1;
         char **pointers = (char **)output;
         char *text = (char *)output + pointers_size;
-        char *shared_value = text;
-        snprintf(shared_value, 12, "%u", kept[kept_count - 1u].value);
-        text += 12;
         static const char *const statuses[] = {"unknown", "available",
                                                "current", "forbidden"};
         for (size_t i = 0; i < kept_count; ++i) {
@@ -3103,11 +3442,10 @@ int ril_handler_decode_response(enum ril_response_kind kind,
             unsigned st = kept[i].status;
             const char *status = st == 2 ? statuses[1] : st == 3 ? statuses[2]
                                  : st == 4 ? statuses[3] : statuses[0];
-            pointers[i * 5u + 0u] = text;
-            pointers[i * 5u + 1u] = text;
-            pointers[i * 5u + 2u] = text;
-            pointers[i * 5u + 3u] = (char *)status;
-            pointers[i * 5u + 4u] = shared_value;
+            pointers[i * 4u + 0u] = text;
+            pointers[i * 4u + 1u] = text;
+            pointers[i * 4u + 2u] = text;
+            pointers[i * 4u + 3u] = (char *)status;
             text += n;
         }
         *output_length = pointers_size;

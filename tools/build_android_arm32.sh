@@ -33,12 +33,12 @@ done
 mkdir -p "$output_dir"
 echo "clang: $clang_version"
 
-# The device runs LineageOS 23.2 (Android 16) with a 3.4 kernel; rild loads
-# libsecril-shim.so which dlopen()s /system/vendor/lib/libsec-ril.so.
+# LineageOS 24 (Android 17) vendor build: stock rild + libril dlopen()s
+# /vendor/lib/libsec-ril.so directly via vendor.rild.libpath (RIL v12, no shim).
 "$clang" \
     -nostdlibinc \
     -DANDROID -D__ANDROID__ -DNDEBUG -D_GNU_SOURCE \
-    -target armv7a-linux-androideabi${ANDROID_API:-29} \
+    -target armv7a-linux-androideabi${ANDROID_API:-33} \
     -mthumb -march=armv7-a -mfloat-abi=softfp -mfpu=neon -mcpu=cortex-a9 \
     -O2 -fPIC -fvisibility=hidden -ffunction-sections -fdata-sections \
     -fstack-protector-strong -fno-short-enums -funwind-tables \
@@ -58,6 +58,7 @@ echo "clang: $clang_version"
     "$repo_dir/src/ril_rfs.c" \
     "$repo_dir/src/sipc4.c" \
     "$repo_dir/src/ril_transport.c" \
+    "$repo_dir/src/xmm6260_hsic.c" \
     "$repo_dir/src/ril_log.c" \
     "$repo_dir/src/ril_cb.c" \
     "$repo_dir/src/ril_nitz.c" \

@@ -11,8 +11,10 @@
 #include "ril_rfs.h"
 #include "ril_transport.h"
 #include "sipc4.h"
+#include "xmm6260_hsic.h"
 
 #include <assert.h>
+#include <limits.h>
 #include <pthread.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -338,11 +340,13 @@ static void test_handlers(void) {
                                        sizeof(registration_output),
                                        &registration_length) == 0);
     char **registration = (char **)registration_output;
-    assert(registration_length == 4 * sizeof(char *) &&
+    assert(registration_length == 6 * sizeof(char *) &&
            strcmp(registration[0], "1") == 0 &&
            strcmp(registration[1], "1234") == 0 &&
            strcmp(registration[2], "12345678") == 0 &&
-           strcmp(registration[3], "2") == 0);
+           strcmp(registration[3], "2") == 0 &&
+           registration[4] == NULL &&
+           strcmp(registration[5], "3") == 0);
     uint8_t operator_reply[] = {0, 0, 0, '3', '1', '0', '2', '6', '#'};
     assert(ril_handler_decode_response(RIL_RESPONSE_OPERATOR, operator_reply,
                                        sizeof(operator_reply),
@@ -415,7 +419,7 @@ static void test_handlers(void) {
            command.stages[1].payload_length == 127 &&
            command.stages[1].payload[0] == 1 &&
            command.stages[1].payload[1] == 2 &&
-           command.stages[1].payload[2] == 6 &&
+           command.stages[1].payload[2] == 2 &&
            memcmp(command.stages[1].payload + 3, "internet", 8) == 0);
     assert(command.stages[2].index == 4 &&
            command.stages[2].payload_length == 104 &&
@@ -442,7 +446,7 @@ static void test_handlers(void) {
                                        &data_list_length) == 0);
     data_calls = (struct recon_ril_data_call_response *)data_list_output;
     assert(data_list_length == sizeof(*data_calls) && data_calls[0].cid == 2 &&
-           data_calls[0].active == 2 && strcmp(data_calls[0].type, "IPV4V6") == 0 &&
+           data_calls[0].active == 2 && strcmp(data_calls[0].type, "IP") == 0 &&
            strcmp(data_calls[0].ifname, "rmnet1") == 0);
     assert(ril_handler_prepare(9, NULL, 0, &command) == 0);
     assert(command.group == 2 && command.index == 6 && command.type == 2 &&
@@ -568,10 +572,10 @@ static void test_handlers(void) {
     ril_handler_observe_ipc(&call_status_packet);
     assert(ril_handler_prepare(18, NULL, 0, &command) == 0 &&
            command.local_complete == 1 &&
-           command.local_response_length == 2 * sizeof(int));
-    int call_causes[2];
-    memcpy(call_causes, command.local_response, sizeof(call_causes));
-    assert(call_causes[0] == 0xf0 && call_causes[1] == 8);
+           command.local_response_length == sizeof(int));
+    int call_cause;
+    memcpy(&call_cause, command.local_response, sizeof(call_cause));
+    assert(call_cause == 0xf0);
     const char *send_sms[] = {"029121", "41000B911234567890F10000AA00"};
     assert(ril_handler_prepare(25, send_sms, sizeof(send_sms), &command) == 0);
     assert(command.group == 4 && command.index == 1 && command.type == 1 &&
@@ -628,7 +632,7 @@ static void test_handlers(void) {
     assert(command.local_response[1] == 0x13 &&
            command.local_response_length == 16);
     static const int stock_unsupported[] = {
-        58, 60, 62, 75, 76, 77, 95, 103, 104, 108, 10031, 10032, 10033
+        58, 60, 62, 75, 76, 77, 95, 10031, 10032, 10033
     };
     for (size_t i = 0;
          i < sizeof(stock_unsupported) / sizeof(stock_unsupported[0]); ++i)
@@ -867,7 +871,7 @@ static void test_handlers(void) {
     assert(ril_handler_decode_response(RIL_RESPONSE_IDENTITY, identity,
                                        sizeof(identity), output, sizeof(output),
                                        &output_length) == 0);
-    assert(output_length == 4 && memcmp(output, "1234", 4) == 0);
+    assert(output_length == 5 && strcmp((const char *)output, "1234") == 0);
     uint8_t long_identity[] = {
         1, 17, '1','2','3','4','5','6','7','8','9','0','1','2','3','4','5',
         '0','7'
@@ -875,11 +879,11 @@ static void test_handlers(void) {
     assert(ril_handler_decode_response(RIL_RESPONSE_IDENTITY, long_identity,
                                        sizeof(long_identity), output,
                                        sizeof(output), &output_length) == 0);
-    assert(output_length == 15 && memcmp(output, "123456789012345", 15) == 0);
+    assert(output_length == 16 && strcmp((const char *)output, "123456789012345") == 0);
     assert(ril_handler_prepare(39, NULL, 0, &command) == 0);
     assert(command.local_complete == 1 && command.local_error == 0 &&
-           command.local_response_length == 2 &&
-           memcmp(command.local_response, "07", 2) == 0);
+           command.local_response_length == 3 &&
+           strcmp((const char *)command.local_response, "07") == 0);
     int lock_query[] = {3, 7};
     assert(ril_handler_prepare(10014, lock_query, sizeof(lock_query),
                                &command) == 0);
@@ -968,22 +972,30 @@ static void test_handlers(void) {
     assert(output_length == 20 &&
            memcmp(output, "12345678901234567890", 20) == 0);
     uint8_t pin_ready[] = {0, 1};
-    assert(ril_handler_decode_response(RIL_RESPONSE_CARD_STATUS_V5, pin_ready,
+    assert(ril_handler_decode_response(RIL_RESPONSE_CARD_STATUS_V6, pin_ready,
                                        sizeof(pin_ready), output, sizeof(output),
                                        &output_length) < 0);
-    uint8_t card[436];
-    assert(ril_handler_decode_response(RIL_RESPONSE_CARD_STATUS_V5, pin_ready,
-                                       sizeof(pin_ready), card, sizeof(card),
+    RECON_RIL_CardStatus_v6 card;
+    assert(ril_handler_decode_response(RIL_RESPONSE_CARD_STATUS_V6, pin_ready,
+                                       sizeof(pin_ready), &card, sizeof(card),
                                        &output_length) == 0);
-    int32_t field;
-    memcpy(&field, card + 24, sizeof(field));
-    assert(output_length == 436 && field == 5);
+    assert(output_length == sizeof(card) && card.card_state == 1 &&
+           card.gsm_umts_subscription_app_index == 0 &&
+           card.cdma_subscription_app_index == -1 &&
+           card.ims_subscription_app_index == -1 &&
+           card.num_applications == 1 &&
+           card.applications[0].app_state == 5);
     uint8_t strength[] = {1, 2};
+    RECON_RIL_SignalStrength_v10 sig10;
     assert(ril_handler_decode_response(RIL_RESPONSE_SIGNAL_STRENGTH, strength,
-                                       sizeof(strength), output, sizeof(output),
+                                       sizeof(strength), &sig10, sizeof(sig10),
                                        &output_length) == 0);
-    memcpy(&field, output + 8, sizeof(field));
-    assert(output_length == 48 && field == 4);
+    assert(output_length == sizeof(RECON_RIL_SignalStrength_v10) &&
+           sig10.GW_SignalStrength.signalStrength == 4 &&
+           sig10.GW_SignalStrength.bitErrorRate == 99 &&
+           sig10.CDMA_SignalStrength.dbm == INT_MAX &&
+           sig10.LTE_SignalStrength.signalStrength == 99 &&
+           sig10.TD_SCDMA_SignalStrength.rscp == INT_MAX);
     int band = 0;
     uint8_t band_response[] = {2, 0x20};
     assert(ril_handler_decode_response(RIL_RESPONSE_BAND_MODE, band_response,
@@ -1023,7 +1035,7 @@ static void test_handlers(void) {
                                        version_response,
                                        sizeof(version_response), output,
                                        sizeof(output), &output_length) == 0);
-    assert(output_length == 4 && memcmp(output, "N8000XXUDNE4", 13) == 0);
+    assert(output_length == 13 && strcmp((const char *)output, "N8000XXUDNE4") == 0);
     int screen_state = 1;
     assert(ril_handler_prepare(61, &screen_state, sizeof(screen_state),
                                &command) == 0);
@@ -1054,19 +1066,22 @@ static void test_handlers(void) {
 }
 
 static void test_registry_and_abi(void) {
-    assert(ril_registry_count() == 113);
+    assert(ril_registry_count() == 120);
     assert(ril_registry_find(1) != NULL);
     assert(strcmp(ril_registry_find(1)->handler_name, "requestGetSIMStatus") == 0);
     assert(ril_registry_find(15) != NULL);
+    assert(ril_registry_find(98) != NULL);
+    assert(ril_registry_find(109) != NULL);
+    assert(ril_registry_find(130) != NULL);
     assert(ril_registry_find(12345678) == NULL);
     assert(offsetof(RIL_RadioFunctions, onRequest) == sizeof(int) || sizeof(void *) != 4);
 
-    RIL_Env environment = {complete, unsol, NULL};
+    RIL_Env environment = {complete, unsol, NULL, NULL};
     const RIL_RadioFunctions *functions = RIL_Init(&environment, 0, NULL);
-    assert(functions != NULL && functions->version == 7);
+    assert(functions != NULL && functions->version == 12);
     assert(functions->supports(1) == 1);
     assert(functions->onStateRequest() == RECON_RIL_RADIO_UNAVAILABLE);
-    assert(strcmp(functions->getVersion(), "Samsung RIL(IPC) v2.0") == 0);
+    assert(strstr(functions->getVersion(), "Samsung RIL(IPC) v2.0") != NULL);
 
     functions->onRequest(54, NULL, 0, (void *)1);
     wait_for_callbacks(1);
@@ -1096,10 +1111,12 @@ static void test_async_request_engine(void) {
         usleep(10000);
     assert(ril_transport_is_connected());
 
-    RIL_Env environment = {complete, unsol, NULL};
+    RIL_Env environment = {complete, unsol, NULL, NULL};
     const RIL_RadioFunctions *functions = RIL_Init(&environment, 0, NULL);
     assert(functions != NULL);
     ril_request_set_radio_state(RECON_RIL_RADIO_SIM_READY);
+    assert(functions->onStateRequest() == RECON_RIL_RADIO_ON);
+    assert(ril_request_internal_radio_state() == RECON_RIL_RADIO_SIM_READY);
 
     uint8_t frame[1024];
     struct sipc4_packet packet;
@@ -1115,8 +1132,8 @@ static void test_async_request_engine(void) {
     functions->onRequest(39, NULL, 0, (void *)12);
     wait_for_callbacks(base + 1);
     assert(callback_status == RECON_RIL_E_SUCCESS &&
-           callback_token == (void *)12 && callback_length == 2 &&
-           memcmp(callback_data, "07", 2) == 0 &&
+           callback_token == (void *)12 && callback_length == 3 &&
+           strcmp((const char *)callback_data, "07") == 0 &&
            readable_within(ipc_master, 100000) == 0);
 
     base = callback_count;
@@ -1142,8 +1159,8 @@ static void test_async_request_engine(void) {
                      sizeof(version_reply));
     wait_for_callbacks(base + 1);
     assert(callback_status == RECON_RIL_E_SUCCESS &&
-           callback_token == (void *)16 && callback_length == 4 &&
-           memcmp(callback_data, "N800", 4) == 0);
+           callback_token == (void *)16 && callback_length == 13 &&
+           strcmp((const char *)callback_data, "N8000XXUDNE4") == 0);
 
     /* 48: 8/04 GET -> list (duplicate PLMN merged) -> trailing 8/0b GET. */
     base = callback_count;
@@ -1159,7 +1176,7 @@ static void test_async_request_engine(void) {
     wait_for_callbacks(base + 1);
     assert(callback_status == RECON_RIL_E_SUCCESS &&
            callback_token == (void *)0x71 &&
-           callback_length == 2u * 5u * sizeof(char *));
+           callback_length == 2u * 4u * sizeof(char *));
     length = read_ipc_frame(ipc_master, frame, sizeof(frame));
     assert(length == 7 && sipc4_decode(frame, length, &packet) == 0);
     assert(packet.group == 8 && packet.index == 11 && packet.type == 2);
@@ -1533,11 +1550,12 @@ static void test_async_request_engine(void) {
                      sizeof(async_registration));
     wait_for_callbacks(base + 1);
     assert(callback_status == RECON_RIL_E_SUCCESS &&
-           callback_token == (void *)23 && callback_string_count == 4 &&
+           callback_token == (void *)23 && callback_string_count == 6 &&
            strcmp(callback_strings[0], "1") == 0 &&
            strcmp(callback_strings[1], "abcd") == 0 &&
            strcmp(callback_strings[2], "11223344") == 0 &&
-           strcmp(callback_strings[3], "2") == 0);
+           strcmp(callback_strings[3], "2") == 0 &&
+           strcmp(callback_strings[5], "3") == 0);
 
     base = callback_count;
     functions->onRequest(57, NULL, 0, (void *)26);
@@ -1577,7 +1595,7 @@ static void test_async_request_engine(void) {
     assert(length == 134 && sipc4_decode(frame, length, &packet) == 0 &&
            packet.group == 13 && packet.index == 1 && packet.type == 3 &&
            packet.payload_size == 127 && packet.payload[0] == 1 &&
-           packet.payload[1] == 2 && packet.payload[2] == 6 &&
+           packet.payload[1] == 2 && packet.payload[2] == 2 &&
            memcmp(packet.payload + 3, "internet", 8) == 0);
     inject_ipc_frame_seq(ipc_master, 1, packet.mseq, 13, 1, 2, NULL, 0);
 
@@ -1603,7 +1621,7 @@ static void test_async_request_engine(void) {
            callback_length == sizeof(struct recon_ril_data_call_response) &&
            callback_first_data_call.cid == 2 &&
            callback_first_data_call.active == 2 &&
-           strcmp(callback_data_type, "IPV4V6") == 0 &&
+           strcmp(callback_data_type, "IP") == 0 &&
            strcmp(callback_data_ifname, "rmnet1") == 0 &&
            strcmp(callback_data_addresses, "10.23.42.7") == 0);
 
@@ -1785,35 +1803,41 @@ static void test_n7000_trace_fixtures(void) {
     assert(ril_handler_decode_response(RIL_RESPONSE_VOICE_REGISTRATION, voice,
                                        sizeof(voice), out, sizeof(out),
                                        &out_length) == 0);
-    assert(out_length == 14 * sizeof(char *)); /* denied -> 14 entries */
+    assert(out_length == 15 * sizeof(char *)); /* RIL v12 requires 15 entries */
     assert(strcmp(((char **)out)[0], "13") == 0); /* REG_DENIED_EM */
     assert(strcmp(((char **)out)[1], "5dfa") == 0);
     assert(ril_handler_decode_response(RIL_RESPONSE_DATA_REGISTRATION, data,
                                        sizeof(data), out, sizeof(out),
                                        &out_length) == 0);
-    assert(out_length == 4 * sizeof(char *));
+    assert(out_length == 6 * sizeof(char *));
+    assert(strcmp(((char **)out)[5], "3") == 0);
     assert(ril_handler_decode_response(RIL_RESPONSE_DATA_REGISTRATION, data, 10,
                                        out, sizeof(out), &out_length) < 0);
 
-    /* 7/6 RSSI (0x60 = -96 dBm) then 7/1 icon bars -> UNSOL_SIGNAL_STRENGTH. */
+    /* 7/6 RSSI (0x60 = -96 dBm) then 7/1 icon bars -> UNSOL_SIGNAL_STRENGTH (v10). */
     const uint8_t rssi = 0x60;
     struct sipc4_packet packet = {.group = 7, .index = 6, .type = 3,
                                   .payload = &rssi, .payload_size = 1};
     int response = 0;
     assert(ril_handler_decode_unsolicited(&packet, &response, out, sizeof(out),
                                           &out_length) == 1);
-    assert(response == RECON_RIL_UNSOL_SIGNAL_STRENGTH && out_length == 48);
-    int32_t gw;
-    memcpy(&gw, out, 4);
-    assert((gw & 0xff) == 8); /* (0x71 - 0x60) >> 1; high byte = cached bars */
+    assert(response == RECON_RIL_UNSOL_SIGNAL_STRENGTH &&
+           out_length == sizeof(RECON_RIL_SignalStrength_v10));
+    RECON_RIL_SignalStrength_v10 sig;
+    memcpy(&sig, out, sizeof(sig));
+    assert(sig.GW_SignalStrength.signalStrength == 8 &&
+           sig.GW_SignalStrength.bitErrorRate == 99 &&
+           sig.CDMA_SignalStrength.dbm == INT_MAX &&
+           sig.LTE_SignalStrength.signalStrength == 99 &&
+           sig.TD_SCDMA_SignalStrength.rscp == INT_MAX);
     const uint8_t icon[4] = {0xff, 0x02, 0x00, 0x05};
     packet.index = 1; packet.payload = icon; packet.payload_size = 4;
     assert(ril_handler_decode_unsolicited(&packet, &response, out, sizeof(out),
                                           &out_length) == 1);
-    memcpy(&gw, out, 4);
-    int32_t level;
-    memcpy(&level, out + 8, 4);
-    assert(gw == (8 | (2 << 8)) && level == 4);
+    assert(out_length == sizeof(RECON_RIL_SignalStrength_v10));
+    memcpy(&sig, out, sizeof(sig));
+    assert(sig.GW_SignalStrength.signalStrength == 8 &&
+           sig.CDMA_SignalStrength.dbm == INT_MAX);
 
     /* SIM_IO: EF_ICCID FCP template -> 15-byte GSM GET RESPONSE (lowercase). */
     {
@@ -1938,7 +1962,10 @@ static void test_n7000_trace_fixtures(void) {
                cmd.payload[2] == 0x80 && cmd.payload[3] == 0x2a &&
                cmd.failure_as_generic && cmd.follow_type == 3);
         assert(ril_handler_prepare(37, ack, sizeof(ack), &cmd) == 0 && cmd.local_complete);
-        assert(ril_handler_prepare(26, NULL, 0, &cmd) == 0 && cmd.no_completion);
+        const char *sms_more[2] = {NULL, "01020304"};
+        assert(ril_handler_prepare(26, sms_more, sizeof(sms_more), &cmd) == 0 &&
+               !cmd.local_complete && !cmd.no_completion &&
+               cmd.group == 4 && cmd.index == 1 && cmd.type == 1);
     }
 
     /* NITZ 10/05: 2026-12-04 03:05:09, tz +32 quarters, dst 0, MCC 502. */
@@ -1992,19 +2019,22 @@ static void test_n7000_trace_fixtures(void) {
         assert(!a.forward && !a.terminal_response);
     }
 
-    /* 5/7 SIM card type 0 (no card): card status app type stays UNKNOWN. */
+    /* 5/7 SIM card type 0 (no card): RIL_CardStatus_v6 ABSENT has 0 apps and -1 indices. */
     const uint8_t sim_type = 0;
     packet.group = 5; packet.index = 7; packet.payload = &sim_type;
     packet.payload_size = 1;
     assert(ril_handler_decode_unsolicited(&packet, &response, out, sizeof(out),
                                           &out_length) == 0);
     const uint8_t absent[2] = {0x80, 0x00};
-    assert(ril_handler_decode_response(RIL_RESPONSE_CARD_STATUS_V5, absent, 2,
-                                       out, sizeof(out), &out_length) == 0);
-    int32_t card_state, app_type;
-    memcpy(&card_state, out, 4);
-    memcpy(&app_type, out + 20, 4);
-    assert(out_length == 436 && card_state == 0 && app_type == 0);
+    RECON_RIL_CardStatus_v6 card_absent;
+    assert(ril_handler_decode_response(RIL_RESPONSE_CARD_STATUS_V6, absent, 2,
+                                       &card_absent, sizeof(card_absent),
+                                       &out_length) == 0);
+    assert(out_length == sizeof(card_absent) && card_absent.card_state == 0 &&
+           card_absent.num_applications == 0 &&
+           card_absent.gsm_umts_subscription_app_index == -1 &&
+           card_absent.cdma_subscription_app_index == -1 &&
+           card_absent.ims_subscription_app_index == -1);
 
     /* 9/0a ringback tone start -> UNSOL_RINGBACK_TONE int 1. */
     _Alignas(8) uint8_t aligned[256];
@@ -2052,8 +2082,7 @@ static void test_n7000_trace_fixtures(void) {
     assert(response == RECON_RIL_UNSOL_RESPONSE_CALL_STATE_CHANGED &&
            out_length == 0);
 
-    /* 48 decode: duplicates merged, '#' trimmed, status strings, shared
-     * fifth string, five pointers per network. */
+    /* 48 decode: duplicates merged, '#' trimmed, status strings, 4 pointers per network. */
     {
         _Alignas(8) uint8_t list[1024];
         const uint8_t plmns[31] = {3,
@@ -2065,11 +2094,11 @@ static void test_n7000_trace_fixtures(void) {
                                            plmns, sizeof(plmns), list,
                                            sizeof(list), &list_length) == 0);
         char **v = (char **)list;
-        assert(list_length == 10u * sizeof(char *));
+        assert(list_length == 8u * sizeof(char *));
         assert(strcmp(v[0], "50219") == 0 && strcmp(v[1], "50219") == 0 &&
                strcmp(v[2], "50219") == 0 && strcmp(v[3], "available") == 0);
-        assert(strcmp(v[7], "502163") == 0 && strcmp(v[8], "forbidden") == 0);
-        assert(v[4] == v[9] && strcmp(v[4], "1") == 0);
+        assert(strcmp(v[4], "502163") == 0 && strcmp(v[5], "502163") == 0 &&
+               strcmp(v[6], "502163") == 0 && strcmp(v[7], "forbidden") == 0);
         assert(ril_handler_decode_response(RIL_RESPONSE_AVAILABLE_NETWORKS,
                                            plmns, 1, list, sizeof(list),
                                            &list_length) == -1);
@@ -2177,6 +2206,199 @@ static void test_n7000_trace_fixtures(void) {
            out_length == 6 && strcmp((char *)aligned, "0003ab") == 0);
 }
 
+static void test_ril_v12_adaptations(void) {
+    struct ril_command cmd;
+    _Alignas(8) uint8_t out[512];
+    size_t out_len = 0;
+
+    /* 98: RIL_REQUEST_DEVICE_IDENTITY -> 10/3 GET {1} -> 4-string array. */
+    assert(ril_handler_prepare(98, NULL, 0, &cmd) == 0);
+    assert(cmd.group == 10 && cmd.index == 3 && cmd.type == 2 &&
+           cmd.payload_length == 1 && cmd.payload[0] == 1 &&
+           cmd.response_kind == RIL_RESPONSE_DEVICE_IDENTITY);
+    const uint8_t imei17[] = {
+        1, 17, '3','5','1','2','3','4','5','6','7','8','9','0','1','2','3',
+        '0','9'
+    };
+    assert(ril_handler_decode_response(RIL_RESPONSE_DEVICE_IDENTITY, imei17,
+                                       sizeof(imei17), out, sizeof(out),
+                                       &out_len) == 0);
+    char **ids = (char **)out;
+    assert(out_len == 4u * sizeof(char *) &&
+           strcmp(ids[0], "351234567890123") == 0 &&
+           strcmp(ids[1], "09") == 0 &&
+           strcmp(ids[2], "") == 0 &&
+           strcmp(ids[3], "") == 0);
+
+    /* 2: RIL_REQUEST_ENTER_SIM_PIN rejects NULL PIN with -3 (INVALID_ARGUMENTS). */
+    const char *null_pin[1] = {NULL};
+    assert(ril_handler_prepare(2, null_pin, sizeof(null_pin), &cmd) == -3);
+
+    /* 103, 110, 138, 141: local success. */
+    assert(ril_handler_prepare(103, NULL, 0, &cmd) == 0 && cmd.local_complete && cmd.local_error == 0);
+    assert(ril_handler_prepare(110, NULL, 0, &cmd) == 0 && cmd.local_complete && cmd.local_error == 0);
+    assert(ril_handler_prepare(138, NULL, 0, &cmd) == 0 && cmd.local_complete && cmd.local_error == 0);
+    assert(ril_handler_prepare(141, NULL, 0, &cmd) == 0 && cmd.local_complete && cmd.local_error == 0);
+
+    /* 104: CDMA_GET_SUBSCRIPTION_SOURCE -> 0 (RUIM_SIM). */
+    assert(ril_handler_prepare(104, NULL, 0, &cmd) == 0 && cmd.local_complete &&
+           cmd.local_response_length == sizeof(int));
+    int sub_src = -1;
+    memcpy(&sub_src, cmd.local_response, sizeof(sub_src));
+    assert(sub_src == 0);
+
+    /* 130: GET_RADIO_CAPABILITY -> valid RIL_RadioCapability. */
+    assert(ril_handler_prepare(130, NULL, 0, &cmd) == 0 && cmd.local_complete &&
+           cmd.local_response_length == sizeof(RECON_RIL_RadioCapability));
+    RECON_RIL_RadioCapability rc;
+    memcpy(&rc, cmd.local_response, sizeof(rc));
+    assert(rc.version == 1 && rc.phase == 0 && rc.status == 1 &&
+           strcmp(rc.logicalModemUuid, "com.samsung.lm0") == 0 &&
+           (rc.rat & (1 << RECON_RIL_RADIO_TECH_UMTS)) != 0 &&
+           (rc.rat & (1 << RECON_RIL_RADIO_TECH_GSM)) != 0);
+
+    /* Populate operator + registered UMTS data/voice reg -> 108 & 109. */
+    const uint8_t op[9] = {0, 2, 0, '5', '0', '2', '1', '9', '#'};
+    assert(ril_handler_decode_response(RIL_RESPONSE_OPERATOR, op, sizeof(op),
+                                       out, sizeof(out), &out_len) == 0);
+    const uint8_t data_umts[11] = {4, 3, 2, 0, 0x34, 0x12, 0x78, 0x56, 0x00, 0x00, 0};
+    assert(ril_handler_decode_response(RIL_RESPONSE_DATA_REGISTRATION, data_umts,
+                                       sizeof(data_umts), out, sizeof(out),
+                                       &out_len) == 0);
+    const uint8_t voice_umts[11] = {4, 2, 2, 0, 0x34, 0x12, 0x78, 0x56, 0x00, 0x00, 0};
+    assert(ril_handler_decode_response(RIL_RESPONSE_VOICE_REGISTRATION, voice_umts,
+                                       sizeof(voice_umts), out, sizeof(out),
+                                       &out_len) == 0);
+    assert(out_len == 15u * sizeof(char *) &&
+           strcmp(((char **)out)[0], "1") == 0 &&
+           strcmp(((char **)out)[3], "3") == 0);
+
+    /* 108: VOICE_RADIO_TECH -> 3 (UMTS). */
+    assert(ril_handler_prepare(108, NULL, 0, &cmd) == 0 && cmd.local_complete &&
+           cmd.local_response_length == sizeof(int));
+    int vtech = 0;
+    memcpy(&vtech, cmd.local_response, sizeof(vtech));
+    assert(vtech == RECON_RIL_RADIO_TECH_UMTS);
+
+    /* 109: GET_CELL_INFO_LIST -> 1 registered WCDMA cell with MCC 502 MNC 19. */
+    assert(ril_handler_prepare(109, NULL, 0, &cmd) == 0 && cmd.local_complete &&
+           cmd.local_response_length == sizeof(RECON_RIL_CellInfo_v12));
+    RECON_RIL_CellInfo_v12 cell;
+    memcpy(&cell, cmd.local_response, sizeof(cell));
+    assert(cell.cellInfoType == RECON_RIL_CELL_INFO_TYPE_WCDMA &&
+           cell.registered == 1 &&
+           cell.CellInfo.wcdma.cellIdentityWcdma.mcc == 502 &&
+           cell.CellInfo.wcdma.cellIdentityWcdma.mnc == 19 &&
+           cell.CellInfo.wcdma.cellIdentityWcdma.lac == 0x1234 &&
+           cell.CellInfo.wcdma.cellIdentityWcdma.cid == 0x5678);
+
+    /* 27: SETUP_DATA_CALL accepts v12 radioTechnology+2 values like 18 (GSM+2) and 2 (UNKNOWN+2). */
+    const char *pdp_gsm[7] = {"18", "0", "internet", "", "", "0", "IP"};
+    assert(ril_handler_prepare(27, pdp_gsm, sizeof(pdp_gsm), &cmd) == 0);
+    const char *pdp_unk[7] = {"2", "0", "internet", "", "", "0", "IP"};
+    assert(ril_handler_prepare(27, pdp_unk, sizeof(pdp_unk), &cmd) == 0);
+}
+
+struct raw_test_capture {
+    int count;
+    uint8_t channel[4];
+    uint8_t payload[4][64];
+    size_t len[4];
+};
+
+static void on_raw_test_frame(const uint8_t *frame, size_t len, void *ctx) {
+    struct raw_test_capture *cap = (struct raw_test_capture *)ctx;
+    uint8_t ch = 0;
+    const uint8_t *ip = NULL;
+    size_t ip_len = 0;
+    assert(xmm6260_raw_frame_decode(frame, len, &ch, &ip, &ip_len) == 0);
+    assert(cap->count < 4 && ip_len <= sizeof(cap->payload[0]));
+    cap->channel[cap->count] = ch;
+    memcpy(cap->payload[cap->count], ip, ip_len);
+    cap->len[cap->count] = ip_len;
+    ++cap->count;
+}
+
+static void test_raw_data_and_3g_hspa(void) {
+    /* 1. SIPC4 RAW HDLC encode -> chunked deframe -> decode for rmnet0 & rmnet2. */
+    uint8_t ipv4[24] = {0x45, 0x00, 0x00, 0x18, 0x12, 0x34, 0, 0, 64, 17, 0, 0,
+                        10, 0, 0, 2, 8, 8, 8, 8, 0xde, 0xad, 0xbe, 0xef};
+    uint8_t ipv6[40];
+    memset(ipv6, 0, sizeof(ipv6));
+    ipv6[0] = 0x60;
+    ipv6[39] = 0x42;
+
+    uint8_t wire[128];
+    int n1 = xmm6260_raw_frame_encode(XMM6260_RMNET_CH_BASE + 0, ipv4, sizeof(ipv4),
+                                      wire, sizeof(wire));
+    assert(n1 == (int)(8 + sizeof(ipv4)));
+    assert(wire[0] == 0x7f && wire[5] == 10 && wire[6] == 0 && wire[n1 - 1] == 0x7e);
+
+    int n2 = xmm6260_raw_frame_encode(XMM6260_RMNET_CH_BASE + 2, ipv6, sizeof(ipv6),
+                                      wire + n1, sizeof(wire) - (size_t)n1);
+    assert(n2 == (int)(8 + sizeof(ipv6)));
+
+    struct xmm6260_hdlc_parser parser;
+    struct raw_test_capture cap;
+    memset(&cap, 0, sizeof(cap));
+    xmm6260_hdlc_init(&parser, 1);
+    /* Feed byte-by-byte / small chunks to exercise state transitions. */
+    size_t total = (size_t)(n1 + n2);
+    for (size_t off = 0; off < total; off += 5) {
+        size_t chunk = (total - off < 5) ? (total - off) : 5;
+        xmm6260_hdlc_feed(&parser, wire + off, chunk, on_raw_test_frame, &cap);
+    }
+    xmm6260_hdlc_destroy(&parser);
+
+    assert(cap.count == 2);
+    assert(cap.channel[0] == 10 && cap.len[0] == sizeof(ipv4) &&
+           memcmp(cap.payload[0], ipv4, sizeof(ipv4)) == 0);
+    assert(cap.channel[1] == 12 && cap.len[1] == sizeof(ipv6) &&
+           memcmp(cap.payload[1], ipv6, sizeof(ipv6)) == 0);
+
+    /* 2. 3G HSDPA / HSUPA / HSPA / HSPA+ RAT upgrade via IPC 13/15. */
+    const uint8_t umts_reg[11] = {4, 3, 2, 0, 0x34, 0x12, 0x78, 0x56, 0, 0, 0};
+    uint8_t out_buf[256];
+    size_t out_len = 0;
+    const uint8_t expected_rats[5] = {
+        RECON_RIL_RADIO_TECH_UMTS,
+        RECON_RIL_RADIO_TECH_HSDPA,
+        RECON_RIL_RADIO_TECH_HSPAP,
+        RECON_RIL_RADIO_TECH_HSUPA,
+        RECON_RIL_RADIO_TECH_HSPA,
+    };
+    for (uint8_t st = 1; st <= 4; ++st) {
+        uint8_t hsdpa_payload[1] = {st};
+        struct sipc4_packet pkt;
+        memset(&pkt, 0, sizeof(pkt));
+        pkt.group = 13;
+        pkt.index = 15;
+        pkt.type = 3; /* IPC_NOTI */
+        pkt.payload = hsdpa_payload;
+        pkt.payload_size = 1;
+        int unsol = 0;
+        size_t unsol_len = 0;
+        assert(ril_handler_decode_unsolicited(&pkt, &unsol, out_buf,
+                                              sizeof(out_buf), &unsol_len) == 1);
+        assert(unsol == RECON_RIL_UNSOL_RESPONSE_VOICE_NETWORK_STATE_CHANGED);
+        assert(ril_handler_decode_response(RIL_RESPONSE_DATA_REGISTRATION,
+                                           umts_reg, sizeof(umts_reg),
+                                           out_buf, sizeof(out_buf),
+                                           &out_len) == 0);
+        assert(ril_handler_voice_radio_tech() == (int)expected_rats[st]);
+    }
+    /* Reset HSDPA status back to 0 (UMTS). */
+    uint8_t hsdpa_zero[1] = {0};
+    struct sipc4_packet pkt0;
+    memset(&pkt0, 0, sizeof(pkt0));
+    pkt0.group = 13; pkt0.index = 15; pkt0.type = 3;
+    pkt0.payload = hsdpa_zero; pkt0.payload_size = 1;
+    int unsol0 = 0; size_t unsol0_len = 0;
+    assert(ril_handler_decode_unsolicited(&pkt0, &unsol0, out_buf,
+                                          sizeof(out_buf), &unsol0_len) == 1);
+    assert(ril_handler_voice_radio_tech() == RECON_RIL_RADIO_TECH_UMTS);
+}
+
 int main(void) {
     test_ipc_codec();
     test_rfs_codec();
@@ -2185,6 +2407,8 @@ int main(void) {
     test_registry_and_abi();
     test_n7000_trace_fixtures();
     test_async_request_engine();
-    puts("PASS: codecs, command fixtures, async transactions, cancellation, registry and v7 ABI");
+    test_ril_v12_adaptations();
+    test_raw_data_and_3g_hspa();
+    puts("PASS: codecs, command fixtures, async transactions, cancellation, registry, v12 ABI, RAW TUN framing and 3G HSPA");
     return 0;
 }

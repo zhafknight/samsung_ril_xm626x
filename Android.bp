@@ -1,6 +1,7 @@
-// Standalone legacy vendor RIL. Deliberately not integrated with Radio HAL.
+// Native RIL v12 vendor library for Samsung XMM6260 (GT-N7000).
+// Loaded directly by stock AOSP rild/libril via vendor.rild.libpath (no shim).
 cc_library_shared {
-    name: "libsec-ril-reconstruction",
+    name: "libsec-ril-xm6260",
     stem: "libsec-ril",
     vendor: true,
     compile_multilib: "32",
@@ -12,6 +13,7 @@ cc_library_shared {
         "src/ril_rfs.c",
         "src/sipc4.c",
         "src/ril_transport.c",
+        "src/xmm6260_hsic.c",
         "src/ril_log.c",
         "src/ril_cb.c",
         "src/ril_nitz.c",
@@ -29,9 +31,7 @@ cc_library_shared {
         "-fvisibility=hidden",
     ],
     shared_libs: [
-        "libc",
         "libdl",
     ],
     stl: "none",
-    // Intentionally NOT wired to LOS HIDL/AIDL Radio HAL.
 }

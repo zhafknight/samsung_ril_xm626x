@@ -168,7 +168,40 @@ static int send_request_stage(struct pending_request *request,
                               request->command.payload_length, sequence);
 }
 
+static int map_public_radio_state(int internal_state) {
+    switch (internal_state) {
+    case RECON_RIL_RADIO_OFF:
+        return RECON_RIL_RADIO_OFF;
+    case RECON_RIL_RADIO_UNAVAILABLE:
+        return RECON_RIL_RADIO_UNAVAILABLE;
+    case RECON_RIL_RADIO_SIM_NOT_READY:
+    case RECON_RIL_RADIO_SIM_LOCKED_OR_ABSENT:
+    case RECON_RIL_RADIO_SIM_READY:
+    case RECON_RIL_RADIO_RUIM_NOT_READY:
+    case RECON_RIL_RADIO_RUIM_READY:
+    case RECON_RIL_RADIO_ON:
+        return RECON_RIL_RADIO_ON;
+    default:
+        return RECON_RIL_RADIO_UNAVAILABLE;
+    }
+}
+
+static int is_sim_substate(int state) {
+    return state == RECON_RIL_RADIO_SIM_NOT_READY ||
+           state == RECON_RIL_RADIO_SIM_LOCKED_OR_ABSENT ||
+           state == RECON_RIL_RADIO_SIM_READY ||
+           state == RECON_RIL_RADIO_RUIM_NOT_READY ||
+           state == RECON_RIL_RADIO_RUIM_READY;
+}
+
 int ril_request_radio_state(void) {
+    pthread_mutex_lock(&g_lock);
+    int state = map_public_radio_state(g_radio_state);
+    pthread_mutex_unlock(&g_lock);
+    return state;
+}
+
+int ril_request_internal_radio_state(void) {
     pthread_mutex_lock(&g_lock);
     int state = g_radio_state;
     pthread_mutex_unlock(&g_lock);
@@ -176,21 +209,34 @@ int ril_request_radio_state(void) {
 }
 
 void ril_request_set_radio_state(int state) {
-    int changed;
+    int internal_changed;
+    int public_changed;
+    int emit_sim_events = 0;
     pthread_mutex_lock(&g_lock);
-    changed = g_radio_state != state;
+    int old_public = map_public_radio_state(g_radio_state);
+    int new_public = map_public_radio_state(state);
+    internal_changed = g_radio_state != state;
+    public_changed = old_public != new_public;
     g_radio_state = state;
+    if (internal_changed && is_sim_substate(state))
+        emit_sim_events = 1;
     uint8_t replay[sizeof(g_pending_proactive)];
     size_t replay_length = 0;
-    if (changed && (state == RECON_RIL_RADIO_SIM_READY ||
-                    state == RECON_RIL_RADIO_RUIM_READY) &&
+    if (internal_changed && (state == RECON_RIL_RADIO_SIM_READY ||
+                             state == RECON_RIL_RADIO_RUIM_READY) &&
         g_pending_proactive_length) {
         replay_length = g_pending_proactive_length;
         memcpy(replay, g_pending_proactive, replay_length);
         g_pending_proactive_length = 0;
     }
     pthread_mutex_unlock(&g_lock);
-    if (changed) notify_radio_state();
+    if (public_changed) notify_radio_state();
+    if (emit_sim_events) {
+        int voice_tech = ril_handler_voice_radio_tech();
+        notify_unsolicited_data(RECON_RIL_UNSOL_VOICE_RADIO_TECH_CHANGED,
+                                &voice_tech, sizeof(voice_tech));
+        notify_unsolicited(RECON_RIL_UNSOL_RESPONSE_SIM_STATUS_CHANGED);
+    }
     if (replay_length) ril_request_process_proactive(replay, replay_length);
 }
 
@@ -198,6 +244,8 @@ static int allowed_while_off(int request) {
     switch (request) {
     case 23: case 1: case 51: case 38: case 39: case 10021:
     case 98: case 59: case 70: case 61:
+    case 103: case 104: case 108: case 109: case 110:
+    case 129: case 130: case 138: case 141:
         return 1;
     default:
         return 0;
@@ -474,9 +522,10 @@ void ril_request_submit(int request_id, const void *data, size_t length,
     int prepared = ril_handler_prepare(request_id, data, length, &request->command);
     if (prepared != 0) {
         free(request);
-        complete(token, prepared == -2 ? RECON_RIL_E_REQUEST_NOT_SUPPORTED
-                                       : RECON_RIL_E_GENERIC_FAILURE,
-                 NULL, 0);
+        int err = RECON_RIL_E_GENERIC_FAILURE;
+        if (prepared == -2) err = RECON_RIL_E_REQUEST_NOT_SUPPORTED;
+        else if (prepared == -3) err = RECON_RIL_E_INVALID_ARGUMENTS;
+        complete(token, err, NULL, 0);
         return;
     }
     request->id = request_id;
@@ -563,8 +612,8 @@ void ril_request_process_proactive(const uint8_t *payload, size_t length) {
     RLOGI_("stk proactive type=0x%02x forward=%d tr=%s", action.command_type,
            action.forward, action.terminal_response ? action.terminal_hex : "-");
     if (action.refresh_reset) {
-        int refresh[2] = {2, 0}; /* SIM_RESET */
-        notify_unsolicited_data(RECON_RIL_UNSOL_SIM_REFRESH, refresh,
+        RECON_RIL_SimRefreshResponse_v7 refresh = {2, 0, NULL}; /* SIM_RESET */
+        notify_unsolicited_data(RECON_RIL_UNSOL_SIM_REFRESH, &refresh,
                                 sizeof(refresh));
     }
     if (action.terminal_response)
