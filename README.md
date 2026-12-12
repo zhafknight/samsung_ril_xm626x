@@ -8,12 +8,13 @@ XMM6260 modem), rebuilt from the stock blob by reverse engineering.
 reproduce the stock not-supported handler. Request IDs 10000 and above are
 dropped by the libril of this LineageOS build (NULL dispatch), so those paths
 are host-tested only. On a GT-N7000 running
-LineageOS 23.2 behind `libsecril-shim`, with a SIM inserted, the following were
+LineageOS 24.0 without any shim/wrapper , with a SIM inserted, the following were
 verified against the stock blob:
 - network registration, SIM I/O and NITZ
 - SMS receive and acknowledge
 - incoming and outgoing voice calls with audio (through the `@Multiclient`
   socket), plus ringback tone
+- Paired with AOSP libril(not custom one) and radio 1.4 legacy
 
 STK, call forwarding/barring, the MO/MT supplementary-service notifications,
 depersonalization (8) and the 10xxx OEM requests are host-tested only; the
