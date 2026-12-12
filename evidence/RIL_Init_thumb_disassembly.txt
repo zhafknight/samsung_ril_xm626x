@@ -1,0 +1,465 @@
+
+/mnt/data/libsec-ril(3).so:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+000247c0 <RIL_Init>:
+   247c0: e92d 4ff0    	push.w	{r4, r5, r6, r7, r8, r9, r10, r11, lr}
+   247c4: b087         	sub	sp, #0x1c
+   247c6: 4dce         	ldr	r5, [pc, #0x338]        @ 0x24b00 <RIL_Init+0x340>
+   247c8: 4607         	mov	r7, r0
+   247ca: 4bce         	ldr	r3, [pc, #0x338]        @ 0x24b04 <RIL_Init+0x344>
+   247cc: 2000         	movs	r0, #0x0
+   247ce: 447d         	add	r5, pc
+   247d0: f8ad 0010    	strh.w	r0, [sp, #0x10]
+   247d4: 468b         	mov	r11, r1
+   247d6: 4692         	mov	r10, r2
+   247d8: 58ec         	ldr	r4, [r5, r3]
+   247da: 2100         	movs	r1, #0x0
+   247dc: f641 62b8    	movw	r2, #0x1eb8
+   247e0: f8df 8324    	ldr.w	r8, [pc, #0x324]        @ 0x24b08 <RIL_Init+0x348>
+   247e4: 2600         	movs	r6, #0x0
+   247e6: 4620         	mov	r0, r4
+   247e8: 44f8         	add	r8, pc
+   247ea: f7f8 e890    	blx	0x1c90c <.plt+0xb0>     @ imm = #-0x7ee0
+   247ee: f856 1008    	ldr.w	r1, [r6, r8]
+   247f2: 4620         	mov	r0, r4
+   247f4: 3604         	adds	r6, #0x4
+   247f6: 4788         	blx	r1
+   247f8: 2e38         	cmp	r6, #0x38
+   247fa: d1f8         	bne	0x247ee <RIL_Init+0x2e> @ imm = #-0x10
+   247fc: 4ec3         	ldr	r6, [pc, #0x30c]        @ 0x24b0c <RIL_Init+0x34c>
+   247fe: 4620         	mov	r0, r4
+   24800: 2101         	movs	r1, #0x1
+   24802: f840 1b04    	str	r1, [r0], #4
+   24806: 2100         	movs	r1, #0x0
+   24808: f7f8 e9ca    	blx	0x1cba0 <.plt+0x344>    @ imm = #-0x7c6c
+   2480c: 2300         	movs	r3, #0x0
+   2480e: 60a3         	str	r3, [r4, #0x8]
+   24810: 59ae         	ldr	r6, [r5, r6]
+   24812: 7832         	ldrb	r2, [r6]
+   24814: b14a         	cbz	r2, 0x2482a <RIL_Init+0x6a> @ imm = #0x12
+   24816: f7f8 e874    	blx	0x1c900 <.plt+0xa4>     @ imm = #-0x7f18
+   2481a: 49bd         	ldr	r1, [pc, #0x2f4]        @ 0x24b10 <RIL_Init+0x350>
+   2481c: 4abd         	ldr	r2, [pc, #0x2f4]        @ 0x24b14 <RIL_Init+0x354>
+   2481e: 4479         	add	r1, pc
+   24820: 447a         	add	r2, pc
+   24822: 4603         	mov	r3, r0
+   24824: 2006         	movs	r0, #0x6
+   24826: f7f8 e83c    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x7f88
+   2482a: 7830         	ldrb	r0, [r6]
+   2482c: b160         	cbz	r0, 0x24848 <RIL_Init+0x88> @ imm = #0x18
+   2482e: f504 58ea    	add.w	r8, r4, #0x1d40
+   24832: 49b9         	ldr	r1, [pc, #0x2e4]        @ 0x24b18 <RIL_Init+0x358>
+   24834: 4ab9         	ldr	r2, [pc, #0x2e4]        @ 0x24b1c <RIL_Init+0x35c>
+   24836: 2006         	movs	r0, #0x6
+   24838: e9d8 890e    	ldrd	r8, r9, [r8, #56]
+   2483c: 4479         	add	r1, pc
+   2483e: 447a         	add	r2, pc
+   24840: e9cd 8900    	strd	r8, r9, [sp]
+   24844: f7f8 e82c    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x7fa8
+   24848: f8df 92d4    	ldr.w	r9, [pc, #0x2d4]        @ 0x24b20 <RIL_Init+0x360>
+   2484c: a904         	add	r1, sp, #0x10
+   2484e: 48b5         	ldr	r0, [pc, #0x2d4]        @ 0x24b24 <RIL_Init+0x364>
+   24850: f855 2009    	ldr.w	r2, [r5, r9]
+   24854: 4478         	add	r0, pc
+   24856: 6017         	str	r7, [r2]
+   24858: 4ab3         	ldr	r2, [pc, #0x2cc]        @ 0x24b28 <RIL_Init+0x368>
+   2485a: 447a         	add	r2, pc
+   2485c: f7f8 ea78    	blx	0x1cd50 <.plt+0x4f4>    @ imm = #-0x7b10
+   24860: 7837         	ldrb	r7, [r6]
+   24862: b147         	cbz	r7, 0x24876 <RIL_Init+0xb6> @ imm = #0x10
+   24864: 49b1         	ldr	r1, [pc, #0x2c4]        @ 0x24b2c <RIL_Init+0x36c>
+   24866: 2006         	movs	r0, #0x6
+   24868: 4ab1         	ldr	r2, [pc, #0x2c4]        @ 0x24b30 <RIL_Init+0x370>
+   2486a: 4479         	add	r1, pc
+   2486c: f89d 3010    	ldrb.w	r3, [sp, #0x10]
+   24870: 447a         	add	r2, pc
+   24872: f7f8 e816    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x7fd4
+   24876: f89d c010    	ldrb.w	r12, [sp, #0x10]
+   2487a: f1bc 0f31    	cmp.w	r12, #0x31
+   2487e: d147         	bne	0x24910 <RIL_Init+0x150> @ imm = #0x8e
+   24880: 7833         	ldrb	r3, [r6]
+   24882: b133         	cbz	r3, 0x24892 <RIL_Init+0xd2> @ imm = #0xc
+   24884: 49ab         	ldr	r1, [pc, #0x2ac]        @ 0x24b34 <RIL_Init+0x374>
+   24886: 2006         	movs	r0, #0x6
+   24888: 4aab         	ldr	r2, [pc, #0x2ac]        @ 0x24b38 <RIL_Init+0x378>
+   2488a: 4479         	add	r1, pc
+   2488c: 447a         	add	r2, pc
+   2488e: f7f8 e808    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x7ff0
+   24892: af06         	add	r7, sp, #0x18
+   24894: 2000         	movs	r0, #0x0
+   24896: 4aa9         	ldr	r2, [pc, #0x2a4]        @ 0x24b3c <RIL_Init+0x37c>
+   24898: f807 0d09    	strb	r0, [r7, #-9]!
+   2489c: 4639         	mov	r1, r7
+   2489e: 48a8         	ldr	r0, [pc, #0x2a0]        @ 0x24b40 <RIL_Init+0x380>
+   248a0: 447a         	add	r2, pc
+   248a2: 4478         	add	r0, pc
+   248a4: f7f8 ea54    	blx	0x1cd50 <.plt+0x4f4>    @ imm = #-0x7b58
+   248a8: 7831         	ldrb	r1, [r6]
+   248aa: b159         	cbz	r1, 0x248c4 <RIL_Init+0x104> @ imm = #0x16
+   248ac: f89d 000f    	ldrb.w	r0, [sp, #0xf]
+   248b0: 49a4         	ldr	r1, [pc, #0x290]        @ 0x24b44 <RIL_Init+0x384>
+   248b2: 4aa5         	ldr	r2, [pc, #0x294]        @ 0x24b48 <RIL_Init+0x388>
+   248b4: 4ba5         	ldr	r3, [pc, #0x294]        @ 0x24b4c <RIL_Init+0x38c>
+   248b6: 4479         	add	r1, pc
+   248b8: 9000         	str	r0, [sp]
+   248ba: 447a         	add	r2, pc
+   248bc: 447b         	add	r3, pc
+   248be: 2006         	movs	r0, #0x6
+   248c0: f7f7 efee    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x8024
+   248c4: f89d 300f    	ldrb.w	r3, [sp, #0xf]
+   248c8: 3b32         	subs	r3, #0x32
+   248ca: b2da         	uxtb	r2, r3
+   248cc: 2a04         	cmp	r2, #0x4
+   248ce: d90d         	bls	0x248ec <RIL_Init+0x12c> @ imm = #0x1a
+   248d0: f8df 827c    	ldr.w	r8, [pc, #0x27c]        @ 0x24b50 <RIL_Init+0x390>
+   248d4: 499f         	ldr	r1, [pc, #0x27c]        @ 0x24b54 <RIL_Init+0x394>
+   248d6: 44f8         	add	r8, pc
+   248d8: 4479         	add	r1, pc
+   248da: 4640         	mov	r0, r8
+   248dc: f7f8 e9cc    	blx	0x1cc78 <.plt+0x41c>    @ imm = #-0x7c68
+   248e0: 4a9d         	ldr	r2, [pc, #0x274]        @ 0x24b58 <RIL_Init+0x398>
+   248e2: 4640         	mov	r0, r8
+   248e4: 4639         	mov	r1, r7
+   248e6: 447a         	add	r2, pc
+   248e8: f7f8 ea32    	blx	0x1cd50 <.plt+0x4f4>    @ imm = #-0x7b9c
+   248ec: 4a9b         	ldr	r2, [pc, #0x26c]        @ 0x24b5c <RIL_Init+0x39c>
+   248ee: 2100         	movs	r1, #0x0
+   248f0: a805         	add	r0, sp, #0x14
+   248f2: 463b         	mov	r3, r7
+   248f4: 447a         	add	r2, pc
+   248f6: f7f8 e864    	blx	0x1c9c0 <.plt+0x164>    @ imm = #-0x7f38
+   248fa: 2800         	cmp	r0, #0x0
+   248fc: da08         	bge	0x24910 <RIL_Init+0x150> @ imm = #0x10
+   248fe: 7836         	ldrb	r6, [r6]
+   24900: b136         	cbz	r6, 0x24910 <RIL_Init+0x150> @ imm = #0xc
+   24902: 4997         	ldr	r1, [pc, #0x25c]        @ 0x24b60 <RIL_Init+0x3a0>
+   24904: 2006         	movs	r0, #0x6
+   24906: 4a97         	ldr	r2, [pc, #0x25c]        @ 0x24b64 <RIL_Init+0x3a4>
+   24908: 4479         	add	r1, pc
+   2490a: 447a         	add	r2, pc
+   2490c: f7f7 efc8    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x8070
+   24910: 4f95         	ldr	r7, [pc, #0x254]        @ 0x24b68 <RIL_Init+0x3a8>
+   24912: f7fd feb1    	bl	0x22678 <Modem_Boot>    @ imm = #-0x229e
+   24916: 4e95         	ldr	r6, [pc, #0x254]        @ 0x24b6c <RIL_Init+0x3ac>
+   24918: f8df 8254    	ldr.w	r8, [pc, #0x254]        @ 0x24b70 <RIL_Init+0x3b0>
+   2491c: 447f         	add	r7, pc
+   2491e: 447e         	add	r6, pc
+   24920: f8df 9250    	ldr.w	r9, [pc, #0x250]        @ 0x24b74 <RIL_Init+0x3b4>
+   24924: 44f8         	add	r8, pc
+   24926: e041         	b	0x249ac <RIL_Init+0x1ec> @ imm = #0x82
+   24928: 2870         	cmp	r0, #0x70
+   2492a: d004         	beq	0x24936 <RIL_Init+0x176> @ imm = #0x8
+   2492c: 2873         	cmp	r0, #0x73
+   2492e: d021         	beq	0x24974 <RIL_Init+0x1b4> @ imm = #0x42
+   24930: 2864         	cmp	r0, #0x64
+   24932: d133         	bne	0x2499c <RIL_Init+0x1dc> @ imm = #0x66
+   24934: e00f         	b	0x24956 <RIL_Init+0x196> @ imm = #0x1e
+   24936: 4890         	ldr	r0, [pc, #0x240]        @ 0x24b78 <RIL_Init+0x3b8>
+   24938: 5829         	ldr	r1, [r5, r0]
+   2493a: 6808         	ldr	r0, [r1]
+   2493c: f7f8 e9d8    	blx	0x1ccf0 <.plt+0x494>    @ imm = #-0x7c50
+   24940: 4603         	mov	r3, r0
+   24942: 6030         	str	r0, [r6]
+   24944: b910         	cbnz	r0, 0x2494c <RIL_Init+0x18c> @ imm = #0x4
+   24946: 488d         	ldr	r0, [pc, #0x234]        @ 0x24b7c <RIL_Init+0x3bc>
+   24948: 4478         	add	r0, pc
+   2494a: e029         	b	0x249a0 <RIL_Init+0x1e0> @ imm = #0x52
+   2494c: 464a         	mov	r2, r9
+   2494e: 2004         	movs	r0, #0x4
+   24950: 447a         	add	r2, pc
+   24952: 4641         	mov	r1, r8
+   24954: e01f         	b	0x24996 <RIL_Init+0x1d6> @ imm = #0x3e
+   24956: f8df c220    	ldr.w	r12, [pc, #0x220]       @ 0x24b78 <RIL_Init+0x3b8>
+   2495a: f8df e224    	ldr.w	lr, [pc, #0x224]        @ 0x24b80 <RIL_Init+0x3c0>
+   2495e: 4989         	ldr	r1, [pc, #0x224]        @ 0x24b84 <RIL_Init+0x3c4>
+   24960: f855 200c    	ldr.w	r2, [r5, r12]
+   24964: 44fe         	add	lr, pc
+   24966: 4479         	add	r1, pc
+   24968: 6813         	ldr	r3, [r2]
+   2496a: 4a87         	ldr	r2, [pc, #0x21c]        @ 0x24b88 <RIL_Init+0x3c8>
+   2496c: f8ce 3000    	str.w	r3, [lr]
+   24970: 447a         	add	r2, pc
+   24972: e00f         	b	0x24994 <RIL_Init+0x1d4> @ imm = #0x1e
+   24974: 4a80         	ldr	r2, [pc, #0x200]        @ 0x24b78 <RIL_Init+0x3b8>
+   24976: 2101         	movs	r1, #0x1
+   24978: 4884         	ldr	r0, [pc, #0x210]        @ 0x24b8c <RIL_Init+0x3cc>
+   2497a: f8df e214    	ldr.w	lr, [pc, #0x214]        @ 0x24b90 <RIL_Init+0x3d0>
+   2497e: 58ab         	ldr	r3, [r5, r2]
+   24980: 4478         	add	r0, pc
+   24982: 4a84         	ldr	r2, [pc, #0x210]        @ 0x24b94 <RIL_Init+0x3d4>
+   24984: 44fe         	add	lr, pc
+   24986: 6001         	str	r1, [r0]
+   24988: 4983         	ldr	r1, [pc, #0x20c]        @ 0x24b98 <RIL_Init+0x3d8>
+   2498a: 447a         	add	r2, pc
+   2498c: 681b         	ldr	r3, [r3]
+   2498e: 4479         	add	r1, pc
+   24990: f8ce 3000    	str.w	r3, [lr]
+   24994: 2004         	movs	r0, #0x4
+   24996: f7f7 ef84    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x80f8
+   2499a: e007         	b	0x249ac <RIL_Init+0x1ec> @ imm = #0xe
+   2499c: 487f         	ldr	r0, [pc, #0x1fc]        @ 0x24b9c <RIL_Init+0x3dc>
+   2499e: 4478         	add	r0, pc
+   249a0: 4e7f         	ldr	r6, [pc, #0x1fc]        @ 0x24ba0 <RIL_Init+0x3e0>
+   249a2: 59a9         	ldr	r1, [r5, r6]
+   249a4: 31a8         	adds	r1, #0xa8
+   249a6: f7f8 ea1c    	blx	0x1cde0 <.plt+0x584>    @ imm = #-0x7bc8
+   249aa: e00b         	b	0x249c4 <RIL_Init+0x204> @ imm = #0x16
+   249ac: 4658         	mov	r0, r11
+   249ae: 4651         	mov	r1, r10
+   249b0: 463a         	mov	r2, r7
+   249b2: f7f8 ea1c    	blx	0x1cdec <.plt+0x590>    @ imm = #-0x7bc8
+   249b6: 1c43         	adds	r3, r0, #0x1
+   249b8: d1b6         	bne	0x24928 <RIL_Init+0x168> @ imm = #-0x94
+   249ba: e099         	b	0x24af0 <RIL_Init+0x330> @ imm = #0x132
+   249bc: 4979         	ldr	r1, [pc, #0x1e4]        @ 0x24ba4 <RIL_Init+0x3e4>
+   249be: 4479         	add	r1, pc
+   249c0: 6809         	ldr	r1, [r1]
+   249c2: b949         	cbnz	r1, 0x249d8 <RIL_Init+0x218> @ imm = #0x12
+   249c4: f8df c1d8    	ldr.w	r12, [pc, #0x1d8]       @ 0x24ba0 <RIL_Init+0x3e0>
+   249c8: 4877         	ldr	r0, [pc, #0x1dc]        @ 0x24ba8 <RIL_Init+0x3e8>
+   249ca: f855 100c    	ldr.w	r1, [r5, r12]
+   249ce: 4478         	add	r0, pc
+   249d0: 31a8         	adds	r1, #0xa8
+   249d2: f7f8 ea06    	blx	0x1cde0 <.plt+0x584>    @ imm = #-0x7bf4
+   249d6: e086         	b	0x24ae6 <RIL_Init+0x326> @ imm = #0x10c
+   249d8: f641 4123    	movw	r1, #0x1c23
+   249dc: 4620         	mov	r0, r4
+   249de: f002 fb5f    	bl	0x270a0 <ipc_debug_init> @ imm = #0x26be
+   249e2: 4620         	mov	r0, r4
+   249e4: f7f9 f8a4    	bl	0x1db30 <StartMulticlient> @ imm = #-0x6eb8
+   249e8: 4620         	mov	r0, r4
+   249ea: f7fe fd91    	bl	0x23510 <BuildupReqHandlerHash> @ imm = #-0x14de
+   249ee: 4607         	mov	r7, r0
+   249f0: 2800         	cmp	r0, #0x0
+   249f2: d178         	bne	0x24ae6 <RIL_Init+0x326> @ imm = #0xf0
+   249f4: f7fe ff72    	bl	0x238dc <DumpRequestTable> @ imm = #-0x111c
+   249f8: f7fb fb7e    	bl	0x200f8 <InitEventHandling> @ imm = #-0x4904
+   249fc: 4606         	mov	r6, r0
+   249fe: b120         	cbz	r0, 0x24a0a <RIL_Init+0x24a> @ imm = #0x8
+   24a00: 496a         	ldr	r1, [pc, #0x1a8]        @ 0x24bac <RIL_Init+0x3ec>
+   24a02: 4a6b         	ldr	r2, [pc, #0x1ac]        @ 0x24bb0 <RIL_Init+0x3f0>
+   24a04: 4479         	add	r1, pc
+   24a06: 447a         	add	r2, pc
+   24a08: e03d         	b	0x24a86 <RIL_Init+0x2c6> @ imm = #0x7a
+   24a0a: 4f6a         	ldr	r7, [pc, #0x1a8]        @ 0x24bb4 <RIL_Init+0x3f4>
+   24a0c: f104 081c    	add.w	r8, r4, #0x1c
+   24a10: 4640         	mov	r0, r8
+   24a12: 59e9         	ldr	r1, [r5, r7]
+   24a14: f7fe fde0    	bl	0x235d8 <InitRequestList> @ imm = #-0x1440
+   24a18: 4607         	mov	r7, r0
+   24a1a: b120         	cbz	r0, 0x24a26 <RIL_Init+0x266> @ imm = #0x8
+   24a1c: 4966         	ldr	r1, [pc, #0x198]        @ 0x24bb8 <RIL_Init+0x3f8>
+   24a1e: 4a67         	ldr	r2, [pc, #0x19c]        @ 0x24bbc <RIL_Init+0x3fc>
+   24a20: 4479         	add	r1, pc
+   24a22: 447a         	add	r2, pc
+   24a24: e050         	b	0x24ac8 <RIL_Init+0x308> @ imm = #0xa0
+   24a26: 4866         	ldr	r0, [pc, #0x198]        @ 0x24bc0 <RIL_Init+0x400>
+   24a28: f855 9000    	ldr.w	r9, [r5, r0]
+   24a2c: 4648         	mov	r0, r9
+   24a2e: f7fb fc65    	bl	0x202fc <InitMsgQueue>  @ imm = #-0x4736
+   24a32: 4606         	mov	r6, r0
+   24a34: 6520         	str	r0, [r4, #0x50]
+   24a36: b920         	cbnz	r0, 0x24a42 <RIL_Init+0x282> @ imm = #0x8
+   24a38: 4962         	ldr	r1, [pc, #0x188]        @ 0x24bc4 <RIL_Init+0x404>
+   24a3a: 4a63         	ldr	r2, [pc, #0x18c]        @ 0x24bc8 <RIL_Init+0x408>
+   24a3c: 4479         	add	r1, pc
+   24a3e: 447a         	add	r2, pc
+   24a40: e042         	b	0x24ac8 <RIL_Init+0x308> @ imm = #0x84
+   24a42: 4648         	mov	r0, r9
+   24a44: f7fb fc5a    	bl	0x202fc <InitMsgQueue>  @ imm = #-0x474c
+   24a48: 4606         	mov	r6, r0
+   24a4a: 6560         	str	r0, [r4, #0x54]
+   24a4c: b920         	cbnz	r0, 0x24a58 <RIL_Init+0x298> @ imm = #0x8
+   24a4e: 495f         	ldr	r1, [pc, #0x17c]        @ 0x24bcc <RIL_Init+0x40c>
+   24a50: 4a5f         	ldr	r2, [pc, #0x17c]        @ 0x24bd0 <RIL_Init+0x410>
+   24a52: 4479         	add	r1, pc
+   24a54: 447a         	add	r2, pc
+   24a56: e037         	b	0x24ac8 <RIL_Init+0x308> @ imm = #0x6e
+   24a58: 495e         	ldr	r1, [pc, #0x178]        @ 0x24bd4 <RIL_Init+0x414>
+   24a5a: 6d23         	ldr	r3, [r4, #0x50]
+   24a5c: 4a5e         	ldr	r2, [pc, #0x178]        @ 0x24bd8 <RIL_Init+0x418>
+   24a5e: f855 9001    	ldr.w	r9, [r5, r1]
+   24a62: 447a         	add	r2, pc
+   24a64: f8c9 000c    	str.w	r0, [r9, #0xc]
+   24a68: 4648         	mov	r0, r9
+   24a6a: f8c9 4000    	str.w	r4, [r9]
+   24a6e: f8c9 2004    	str.w	r2, [r9, #0x4]
+   24a72: f8c9 3008    	str.w	r3, [r9, #0x8]
+   24a76: f7fd fc41    	bl	0x222fc <StartRXReader> @ imm = #-0x277e
+   24a7a: 4606         	mov	r6, r0
+   24a7c: b140         	cbz	r0, 0x24a90 <RIL_Init+0x2d0> @ imm = #0x10
+   24a7e: 4957         	ldr	r1, [pc, #0x15c]        @ 0x24bdc <RIL_Init+0x41c>
+   24a80: 4a57         	ldr	r2, [pc, #0x15c]        @ 0x24be0 <RIL_Init+0x420>
+   24a82: 4479         	add	r1, pc
+   24a84: 447a         	add	r2, pc
+   24a86: 2006         	movs	r0, #0x6
+   24a88: 463e         	mov	r6, r7
+   24a8a: f7f7 ef0a    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x81ec
+   24a8e: e02b         	b	0x24ae8 <RIL_Init+0x328> @ imm = #0x56
+   24a90: f8d9 1010    	ldr.w	r1, [r9, #0x10]
+   24a94: f8d9 2014    	ldr.w	r2, [r9, #0x14]
+   24a98: f8d9 3018    	ldr.w	r3, [r9, #0x18]
+   24a9c: 4851         	ldr	r0, [pc, #0x144]        @ 0x24be4 <RIL_Init+0x424>
+   24a9e: 60e1         	str	r1, [r4, #0xc]
+   24aa0: 6122         	str	r2, [r4, #0x10]
+   24aa2: 6163         	str	r3, [r4, #0x14]
+   24aa4: 6d21         	ldr	r1, [r4, #0x50]
+   24aa6: 5828         	ldr	r0, [r5, r0]
+   24aa8: 6d62         	ldr	r2, [r4, #0x54]
+   24aaa: 4b4f         	ldr	r3, [pc, #0x13c]        @ 0x24be8 <RIL_Init+0x428>
+   24aac: f8c0 8004    	str.w	r8, [r0, #0x4]
+   24ab0: 447b         	add	r3, pc
+   24ab2: 6081         	str	r1, [r0, #0x8]
+   24ab4: 60c2         	str	r2, [r0, #0xc]
+   24ab6: 6103         	str	r3, [r0, #0x10]
+   24ab8: 6004         	str	r4, [r0]
+   24aba: f7fc fefd    	bl	0x218b8 <StartRilProcessor> @ imm = #-0x3206
+   24abe: b138         	cbz	r0, 0x24ad0 <RIL_Init+0x310> @ imm = #0xe
+   24ac0: 494a         	ldr	r1, [pc, #0x128]        @ 0x24bec <RIL_Init+0x42c>
+   24ac2: 4a4b         	ldr	r2, [pc, #0x12c]        @ 0x24bf0 <RIL_Init+0x430>
+   24ac4: 4479         	add	r1, pc
+   24ac6: 447a         	add	r2, pc
+   24ac8: 2006         	movs	r0, #0x6
+   24aca: f7f7 eeea    	blx	0x1c8a0 <.plt+0x44>     @ imm = #-0x822c
+   24ace: e00b         	b	0x24ae8 <RIL_Init+0x328> @ imm = #0x16
+   24ad0: 60a0         	str	r0, [r4, #0x8]
+   24ad2: 4621         	mov	r1, r4
+   24ad4: 4847         	ldr	r0, [pc, #0x11c]        @ 0x24bf4 <RIL_Init+0x434>
+   24ad6: 4a48         	ldr	r2, [pc, #0x120]        @ 0x24bf8 <RIL_Init+0x438>
+   24ad8: 4e48         	ldr	r6, [pc, #0x120]        @ 0x24bfc <RIL_Init+0x43c>
+   24ada: 4478         	add	r0, pc
+   24adc: 447a         	add	r2, pc
+   24ade: f7ff fad9    	bl	0x24094 <RIL_requestTimedCallback> @ imm = #-0xa4e
+   24ae2: 447e         	add	r6, pc
+   24ae4: e000         	b	0x24ae8 <RIL_Init+0x328> @ imm = #0x0
+   24ae6: 2600         	movs	r6, #0x0
+   24ae8: 4630         	mov	r0, r6
+   24aea: b007         	add	sp, #0x1c
+   24aec: e8bd 8ff0    	pop.w	{r4, r5, r6, r7, r8, r9, r10, r11, pc}
+   24af0: 4e43         	ldr	r6, [pc, #0x10c]        @ 0x24c00 <RIL_Init+0x440>
+   24af2: 447e         	add	r6, pc
+   24af4: 6836         	ldr	r6, [r6]
+   24af6: 2e00         	cmp	r6, #0x0
+   24af8: f6bf af6e    	bge.w	0x249d8 <RIL_Init+0x218> @ imm = #-0x124
+   24afc: e75e         	b	0x249bc <RIL_Init+0x1fc> @ imm = #-0x144
+   24afe: bf00         	nop
+   24b00: 64d2         	str	r2, [r2, #0x4c]
+   24b02: 0008         	movs	r0, r1
+   24b04: fd18 ffff    	ldc2	p15, c15, [r8, #-1020]
+   24b08: 5fd4         	ldrsh	r4, [r2, r7]
+   24b0a: 0008         	movs	r0, r1
+   24b0c: fcc8 ffff    	stc2l	p15, c15, [r8], {255}
+   24b10: 85b6         	strh	r6, [r6, #0x2c]
+   24b12: 0005         	movs	r5, r0
+   24b14: 9a61         	ldr	r2, [sp, #0x184]
+   24b16: 0005         	movs	r5, r0
+   24b18: 8598         	strh	r0, [r3, #0x2c]
+   24b1a: 0005         	movs	r5, r0
+   24b1c: 9a60         	ldr	r2, [sp, #0x180]
+   24b1e: 0005         	movs	r5, r0
+   24b20: fd1c ffff    	ldc2	p15, c15, [r12, #-1020]
+   24b24: 99cf         	ldr	r1, [sp, #0x33c]
+   24b26: 0005         	movs	r5, r0
+   24b28: 921d         	str	r2, [sp, #0x74]
+   24b2a: 0005         	movs	r5, r0
+   24b2c: 856a         	strh	r2, [r5, #0x2a]
+   24b2e: 0005         	movs	r5, r0
+   24b30: 9a43         	ldr	r2, [sp, #0x10c]
+   24b32: 0005         	movs	r5, r0
+   24b34: 854a         	strh	r2, [r1, #0x2a]
+   24b36: 0005         	movs	r5, r0
+   24b38: 9a3e         	ldr	r2, [sp, #0xf8]
+   24b3a: 0005         	movs	r5, r0
+   24b3c: 91d7         	str	r1, [sp, #0x35c]
+   24b3e: 0005         	movs	r5, r0
+   24b40: 8d54         	ldrh	r4, [r2, #0x2a]
+   24b42: 0005         	movs	r5, r0
+   24b44: 851e         	strh	r6, [r3, #0x28]
+   24b46: 0005         	movs	r5, r0
+   24b48: 9a2b         	ldr	r2, [sp, #0xac]
+   24b4a: 0005         	movs	r5, r0
+   24b4c: cc24         	ldm	r4!, {r2, r5}
+   24b4e: 0006         	movs	r6, r0
+   24b50: 8d20         	ldrh	r0, [r4, #0x28]
+   24b52: 0005         	movs	r5, r0
+   24b54: 9958         	ldr	r1, [sp, #0x160]
+   24b56: 0005         	movs	r5, r0
+   24b58: 9191         	str	r1, [sp, #0x244]
+   24b5a: 0005         	movs	r5, r0
+   24b5c: f31d ffff    	bl	0x342b5e                @ imm = #0x31dffe
+   24b60: 84cc         	strh	r4, [r1, #0x26]
+   24b62: 0005         	movs	r5, r0
+   24b64: 99f6         	ldr	r1, [sp, #0x3d8]
+   24b66: 0005         	movs	r5, r0
+   24b68: 9aa4         	ldr	r2, [sp, #0x290]
+   24b6a: 0005         	movs	r5, r0
+   24b6c: 6fd2         	ldr	r2, [r2, #0x7c]
+   24b6e: 0008         	movs	r0, r1
+   24b70: 84b0         	strh	r0, [r6, #0x24]
+   24b72: 0005         	movs	r5, r0
+   24b74: 9a2c         	ldr	r2, [sp, #0xb0]
+   24b76: 0005         	movs	r5, r0
+   24b78: fd24 ffff    	stc2	p15, c15, [r4, #-1020]!
+   24b7c: 99f7         	ldr	r1, [sp, #0x3dc]
+   24b7e: 0005         	movs	r5, r0
+   24b80: d338         	blo	0x24bf4 <RIL_Init+0x434> @ imm = #0x70
+   24b82: 0008         	movs	r0, r1
+   24b84: 846e         	strh	r6, [r5, #0x22]
+   24b86: 0005         	movs	r5, r0
+   24b88: 9a26         	ldr	r2, [sp, #0x98]
+   24b8a: 0005         	movs	r5, r0
+   24b8c: d320         	blo	0x24bd0 <RIL_Init+0x410> @ imm = #0x40
+   24b8e: 0008         	movs	r0, r1
+   24b90: d318         	blo	0x24bc4 <RIL_Init+0x404> @ imm = #0x30
+   24b92: 0008         	movs	r0, r1
+   24b94: 9a23         	ldr	r2, [sp, #0x8c]
+   24b96: 0005         	movs	r5, r0
+   24b98: 8446         	strh	r6, [r0, #0x22]
+   24b9a: 0005         	movs	r5, r0
+   24b9c: 99a1         	ldr	r1, [sp, #0x284]
+   24b9e: 0005         	movs	r5, r0
+   24ba0: fd00 ffff    	stc2	p15, c15, [r0, #-1020]
+   24ba4: d2de         	bhs	0x24b64 <RIL_Init+0x3a4> @ imm = #-0x44
+   24ba6: 0008         	movs	r0, r1
+   24ba8: 9971         	ldr	r1, [sp, #0x1c4]
+   24baa: 0005         	movs	r5, r0
+   24bac: 83d0         	strh	r0, [r2, #0x1e]
+   24bae: 0005         	movs	r5, r0
+   24bb0: 99c1         	ldr	r1, [sp, #0x304]
+   24bb2: 0005         	movs	r5, r0
+   24bb4: fd28 ffff    	stc2	p15, c15, [r8, #-1020]!
+   24bb8: 83b4         	strh	r4, [r6, #0x1c]
+   24bba: 0005         	movs	r5, r0
+   24bbc: 99c7         	ldr	r1, [sp, #0x31c]
+   24bbe: 0005         	movs	r5, r0
+   24bc0: fd2c ffff    	stc2	p15, c15, [r12, #-1020]!
+   24bc4: 8398         	strh	r0, [r3, #0x1c]
+   24bc6: 0005         	movs	r5, r0
+   24bc8: 99c9         	ldr	r1, [sp, #0x324]
+   24bca: 0005         	movs	r5, r0
+   24bcc: 8382         	strh	r2, [r0, #0x1c]
+   24bce: 0005         	movs	r5, r0
+   24bd0: 99d2         	ldr	r1, [sp, #0x348]
+   24bd2: 0005         	movs	r5, r0
+   24bd4: fd20 ffff    	stc2	p15, c15, [r0, #-1020]!
+   24bd8: 99e4         	ldr	r1, [sp, #0x390]
+   24bda: 0005         	movs	r5, r0
+   24bdc: 8352         	strh	r2, [r2, #0x1a]
+   24bde: 0005         	movs	r5, r0
+   24be0: 97dc         	str	r7, [sp, #0x370]
+   24be2: 0005         	movs	r5, r0
+   24be4: fd30 ffff    	ldc2	p15, c15, [r0, #-1020]!
+   24be8: f3a9 ffff    	bl	0x3cebea                @ imm = #0x3a9ffe
+   24bec: 8310         	strh	r0, [r2, #0x18]
+   24bee: 0005         	movs	r5, r0
+   24bf0: 998c         	ldr	r1, [sp, #0x230]
+   24bf2: 0005         	movs	r5, r0
+   24bf4: faa7 ffff    	<unknown>
+   24bf8: c9fc         	ldm	r1!, {r2, r3, r4, r5, r6, r7}
+   24bfa: 0006         	movs	r6, r0
+   24bfc: 5882         	ldr	r2, [r0, r2]
+   24bfe: 0008         	movs	r0, r1
+   24c00: 6dfe         	ldr	r6, [r7, #0x5c]
+   24c02: 0008         	movs	r0, r1

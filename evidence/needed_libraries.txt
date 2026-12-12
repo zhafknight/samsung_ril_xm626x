@@ -1,0 +1,16 @@
+liblog.so
+libcutils-v29.so
+libutils.so
+libril.so
+libsqlite.so
+libhardware_legacy.so
+libbinder.so
+libstlport.so
+libdl.so
+libcrypto.so
+libsecnativefeature.so
+libexpat.so
+libssl.so
+libc.so
+libstdc++_vendor.so
+libm.so

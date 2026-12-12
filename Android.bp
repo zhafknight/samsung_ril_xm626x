@@ -1,0 +1,37 @@
+// Standalone legacy vendor RIL. Deliberately not integrated with Radio HAL.
+cc_library_shared {
+    name: "libsec-ril-reconstruction",
+    stem: "libsec-ril",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: [
+        "src/ril.c",
+        "src/ril_registry.c",
+        "src/ril_handlers.c",
+        "src/ril_request.c",
+        "src/ril_rfs.c",
+        "src/sipc4.c",
+        "src/ril_transport.c",
+        "src/ril_log.c",
+        "src/ril_cb.c",
+        "src/ril_nitz.c",
+        "src/ril_sat.c",
+        "src/ril_multiclient.c",
+        "src/ril_pb.c",
+    ],
+    local_include_dirs: ["include"],
+    cflags: [
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fvisibility=hidden",
+    ],
+    shared_libs: [
+        "libc",
+        "libdl",
+    ],
+    stl: "none",
+    // Intentionally NOT wired to LOS HIDL/AIDL Radio HAL.
+}

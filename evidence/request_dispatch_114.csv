@@ -1,0 +1,115 @@
+request_id,record_va,handler_va,handler_symbol,copy_va,copy_symbol,free_va,free_symbol,group
+1,0xab010,0x2798d,requestGetSIMStatus,0x22cdf,not exported,0x22ce3,not exported,1
+2,0xab024,0x27a7d,requestEnterSimPin,0x23493,dupStrings,0x22dfb,freeStrings,1
+3,0xab038,0x27c2d,requestEnterSimPuk,0x23493,dupStrings,0x22dfb,freeStrings,1
+4,0xab04c,0x27df5,requestEnterSimPin2,0x23493,dupStrings,0x22dfb,freeStrings,1
+5,0xab060,0x27f1d,requestEnterSimPuk2,0x23493,dupStrings,0x22dfb,freeStrings,1
+6,0xab074,0x2805d,requestChangeSimPin,0x23493,dupStrings,0x22dfb,freeStrings,1
+7,0xab088,0x281e9,requestChangeSimPin2,0x23493,dupStrings,0x22dfb,freeStrings,1
+8,0xab09c,0x28329,requestNPersoUnlock,0x23493,dupStrings,0x22dfb,freeStrings,1
+28,0xab0b0,0x293e5,requestSIM_IO,0x23459,not exported,0x22dd1,not exported,1
+42,0xab0c4,0x276b1,requestQueryFacilityLock,0x23493,dupStrings,0x22dfb,freeStrings,1
+43,0xab0d8,0x28e11,requestSetFacilityLock,0x23493,dupStrings,0x22dfb,freeStrings,1
+10014,0xab0ec,0x29109,requestGetLockInfo,0x23051,not exported,0x22dc9,not exported,2
+10007,0xab100,0x687cd,requestGetStorageInfo,0x23029,not exported,0x22dc1,not exported,2
+10008,0xab114,0x689a9,requestGetPBEntry,0x23459,not exported,0x22dd1,not exported,2
+10009,0xab128,0x68af5,requestAccessPBEntry,0x231ed,not exported,0x22d65,not exported,2
+10013,0xab13c,0x68dbd,request3GCAPA_Read,0x23029,not exported,0x22dc1,not exported,3
+67,0xab150,0x6833d,requestGetProfile,0x22cdf,not exported,0x22ce3,not exported,3
+68,0xab164,0x683f9,requestSetProfile,0x231e3,not exported,0x22d5d,not exported,3
+69,0xab178,0x681f1,requestExecEnvelopeCommand,0x231e3,not exported,0x22d5d,not exported,3
+70,0xab18c,0x684c9,requestSendTerminalResponse,0x231e3,not exported,0x22d5d,not exported,3
+71,0xab1a0,0x685d9,requestHandleCallSetUpRequestedFromSim,0x23029,not exported,0x22dc1,not exported,3
+10018,0xab1b4,0x686f1,requestSimIintEvent,0x22cdf,not exported,0x22ce3,not exported,5
+23,0xab1c8,0x24e9d,requestRadioPower,0x23029,not exported,0x22dc1,not exported,4
+58,0xab1dc,0x234cd,unknown / non-exported,0x22cdf,not exported,0x22ce3,not exported,5
+9,0xab1f0,0x257c5,requestGetCurrentCalls,0x22cdf,not exported,0x22ce3,not exported,5
+10,0xab204,0x25891,requestDial,0x2315f,not exported,0x22d31,not exported,5
+12,0xab218,0x25e51,requestHangup,0x23029,not exported,0x22dc1,not exported,5
+18,0xab22c,0x26031,requestLastCallFailCause,0x22cdf,not exported,0x22ce3,not exported,6
+24,0xab240,0x2698d,requestDTMF,0x231e3,not exported,0x22d5d,not exported,5
+40,0xab254,0x25d71,requestAnswer,0x22cdf,not exported,0x22ce3,not exported,6
+49,0xab268,0x26a79,requestDTMFStart,0x231e3,not exported,0x22d5d,not exported,6
+50,0xab27c,0x26ab9,requestDTMFStop,0x22cdf,not exported,0x22ce3,not exported,5
+13,0xab290,0x26061,requestHangupWaitingOrBackground,0x22cdf,not exported,0x22ce3,not exported,5
+14,0xab2a4,0x2632d,requestHangupForegroundResumeBackground,0x22cdf,not exported,0x22ce3,not exported,5
+15,0xab2b8,0x264d5,requestSwitchWaitingOrHoldingAndActive,0x22cdf,not exported,0x22ce3,not exported,5
+15,0xab2cc,0x264d5,requestSwitchWaitingOrHoldingAndActive,0x22cdf,not exported,0x22ce3,not exported,5
+16,0xab2e0,0x26755,requestConference,0x22cdf,not exported,0x22ce3,not exported,5
+17,0xab2f4,0x26211,requestUDUB,0x22cdf,not exported,0x22ce3,not exported,5
+52,0xab308,0x2660d,requestSeparateConnection,0x23029,not exported,0x22dc1,not exported,5
+72,0xab31c,0x26871,requestExplicitCallTransfer,0x22cdf,not exported,0x22ce3,not exported,5
+10016,0xab330,0x25c21,requestDialEmergencyCall,0x2315f,not exported,0x22d31,not exported,5
+10019,0xab344,0x26af9,requestGetLineId,0x22cdf,not exported,0x22ce3,not exported,5
+10020,0xab358,0x26b85,requestSetLineId,0x23029,not exported,0x22dc1,not exported,5
+81,0xab36c,0x35291,requestGetTTYMode,0x22cdf,not exported,0x22ce3,not exported,5
+80,0xab380,0x35355,requestSetTTYMode,0x23029,not exported,0x22dc1,not exported,6
+29,0xab394,0x2d695,requestSendUSSD,0x231e3,not exported,0x22d5d,not exported,6
+10005,0xab3a8,0x2df69,requestSendEncodedUSSD,0x22fc1,not exported,0x22ed1,not exported,6
+30,0xab3bc,0x2d759,requestCancelUSSDSession,0x22cdf,not exported,0x22ce3,not exported,6
+31,0xab3d0,0x2d889,requestClirStatus,0x22cdf,not exported,0x22ce3,not exported,6
+32,0xab3e4,0x2d949,requestSetClirStatus,0x23029,not exported,0x22dc1,not exported,6
+33,0xab3f8,0x2dbad,requestGetCallForwardingStatus,0x23139,not exported,0x22d17,not exported,6
+34,0xab40c,0x2dcd5,requestSetCallForwardingStatus,0x23139,not exported,0x22d17,not exported,6
+35,0xab420,0x2d975,requestGetCallWaitingStatus,0x23029,not exported,0x22dc1,not exported,6
+36,0xab434,0x2da6d,requestSetCallWaitingStatus,0x23029,not exported,0x22dc1,not exported,6
+55,0xab448,0x2d7e5,requestClipStatus,0x22cdf,not exported,0x22ce3,not exported,6
+62,0xab45c,0x234cd,unknown / non-exported,0x23029,not exported,0x22dc1,not exported,6
+44,0xab470,0x2de35,requestChangeBarringPwd,0x23493,dupStrings,0x22dfb,freeStrings,6
+10011,0xab484,0x2e015,requestCallDeflection,0x231e3,not exported,0x22d5d,not exported,7
+53,0xab498,0x31e95,requestSetMute,0x23029,not exported,0x22dc1,not exported,7
+54,0xab4ac,0x31f4d,requestGetMute,0x22cdf,not exported,0x22ce3,not exported,8
+19,0xab4c0,0x2c951,requestSignalStrength,0x22cdf,not exported,0x22ce3,not exported,8
+20,0xab4d4,0x2c9e1,requestRegistrationState,0x22cdf,not exported,0x22ce3,not exported,8
+21,0xab4e8,0x2ca6d,requestGprsRegistrationState,0x22cdf,not exported,0x22ce3,not exported,8
+22,0xab4fc,0x2caf9,requestOperator,0x22cdf,not exported,0x22ce3,not exported,8
+65,0xab510,0x2ccdd,requestSetBandMode,0x23029,not exported,0x22dc1,not exported,8
+66,0xab524,0x2cd79,requestGetBandMode,0x22cdf,not exported,0x22ce3,not exported,8
+73,0xab538,0x2cb85,requestSetPreferredNetworkType,0x23029,not exported,0x22dc1,not exported,8
+74,0xab54c,0x2cc49,requestGetPreferredNetworkType,0x22cdf,not exported,0x22ce3,not exported,8
+75,0xab560,0x234cd,unknown / non-exported,0x22cdf,not exported,0x22ce3,not exported,8
+76,0xab574,0x234cd,unknown / non-exported,0x23029,not exported,0x22dc1,not exported,8
+45,0xab588,0x2c8c5,requestQueryNetworkSelectionMode,0x22cdf,not exported,0x22ce3,not exported,8
+46,0xab59c,0x2c705,requestNetworkSelectionAutomatic,0x22cdf,not exported,0x22ce3,not exported,8
+47,0xab5b0,0x2c799,requestNetworkSelectionManual,0x231e3,not exported,0x22d5d,not exported,8
+48,0xab5c4,0x2c635,requestAvailableNetwork,0x22cdf,not exported,0x22ce3,not exported,8
+10050,0xab5d8,0x2d491,requestSetPreferredNetworkList,0x230f1,not exported,0x22d0f,not exported,8
+10051,0xab5ec,0x2d5e1,requestGetPreferredNetworkList,0x22cdf,not exported,0x22ce3,not exported,8
+108,0xab600,0x234cd,unknown / non-exported,0x22cdf,not exported,0x22ce3,not exported,9
+27,0xab614,0x331c1,requestSetupDataCall,0x23493,dupStrings,0x22dfb,freeStrings,9
+41,0xab628,0x3330d,requestDeactivateDataCall,0x23493,dupStrings,0x22dfb,freeStrings,9
+56,0xab63c,0x332c9,requestLastDataCallFailCause,0x22cdf,not exported,0x22ce3,not exported,9
+57,0xab650,0x333b1,requestDataCallList,0x22cdf,not exported,0x22ce3,not exported,9
+10031,0xab664,0x234cd,unknown / non-exported,0x23493,dupStrings,0x22dfb,freeStrings,9
+10033,0xab678,0x234cd,unknown / non-exported,0x23493,dupStrings,0x22dfb,freeStrings,9
+10032,0xab68c,0x234cd,unknown / non-exported,0x23493,dupStrings,0x22dfb,freeStrings,10
+25,0xab6a0,0x2a811,requestSendSMS,0x23493,dupStrings,0x22dfb,freeStrings,10
+26,0xab6b4,0x2ac61,requestSendSmsExpectMore,0x23493,dupStrings,0x22dfb,freeStrings,0
+37,0xab6c8,0x2b309,requestSMSAcknowledge,0x23029,not exported,0x22dc1,not exported,10
+63,0xab6dc,0x2aded,requestWriteSmsToSim,0x230c1,not exported,0x22ced,not exported,10
+10012,0xab6f0,0x2b0d9,requestReadSmsFromSim,0x23029,not exported,0x22dc1,not exported,10
+64,0xab704,0x2b1d5,requestDeleteSmsOnSim,0x23029,not exported,0x22dc1,not exported,10
+102,0xab718,0x2c3b1,requestSetMemoryStatus,0x23029,not exported,0x22dc1,not exported,1
+101,0xab72c,0x2b421,requestSetSmscAddress,0x231e3,not exported,0x22d5d,not exported,1
+100,0xab740,0x2b57d,requestGetSmscAddress,0x22cdf,not exported,0x22ce3,not exported,10
+89,0xab754,0x2b809,requestGetGsmBroadcastSmsConfig,0x22cdf,not exported,0x22ce3,not exported,10
+90,0xab768,0x2bc7d,requestSetGsmBroadcastSmsConfig,0x22f11,not exported,0x22e85,not exported,10
+91,0xab77c,0x2bef5,requestGsmSmsBroadcastActivation,0x23029,not exported,0x22dc1,not exported,10
+10001,0xab790,0x2c041,requestSetCellBroadcastConfig,0x2306d,not exported,0x22e3d,not exported,10
+10002,0xab7a4,0x2c1d5,requestGetCellBroadcastConfig,0x22cdf,not exported,0x22ce3,not exported,10
+10017,0xab7b8,0x2b635,requestStoredMsgCount,0x22cdf,not exported,0x22ce3,not exported,11
+11,0xab7cc,0x2e42d,requestGetIMSI,0x22cdf,not exported,0x22ce3,not exported,11
+38,0xab7e0,0x2e62d,requestGetIMEI,0x22cdf,not exported,0x22ce3,not exported,11
+39,0xab7f4,0x2e771,requestGetIMEISV,0x22cdf,not exported,0x22ce3,not exported,11
+10021,0xab808,0x2e819,requestGetSerialNumber,0x22cdf,not exported,0x22ce3,not exported,11
+10022,0xab81c,0x2e901,requestGetManufactureDate,0x22cdf,not exported,0x22ce3,not exported,11
+10023,0xab830,0x2e9e9,requestGetBarcode,0x22cdf,not exported,0x22ce3,not exported,11
+51,0xab844,0x2ead1,requestGetMobileEquipVersion,0x22cdf,not exported,0x22ce3,not exported,11
+59,0xab858,0x31a31,requestOEMHookRaw,0x22e1f,not exported,0x22ce5,not exported,11
+60,0xab86c,0x234cd,unknown / non-exported,0x23493,dupStrings,0x22dfb,freeStrings,11
+61,0xab880,0x2ebe5,requestScreenState,0x23029,not exported,0x22dc1,not exported,11
+103,0xab894,0x234cd,unknown / non-exported,0x22cdf,not exported,0x22ce3,not exported,11
+77,0xab8a8,0x234cd,unknown / non-exported,0x22cdf,not exported,0x22ce3,not exported,11
+95,0xab8bc,0x234cd,unknown / non-exported,0x22cdf,not exported,0x22ce3,not exported,11
+104,0xab8d0,0x234cd,unknown / non-exported,0x22cdf,not exported,0x22ce3,not exported,11
+10010,0xab8e4,0x25afd,requestDialVideoCall,0x2315f,not exported,0x22d31,not exported,-1
